@@ -145,6 +145,7 @@ impl AdbDeckApp {
         let mut local_pane = LocalPane::new(&config.local_start_dir);
         local_pane.loading = true;
         spawn_local_list(local_pane.path.clone(), evt_tx.clone());
+        let initial_local_disk = crate::adb::apps::local_disk_space(&local_pane.path);
 
         let settings_draft = config.clone();
         let term_max = config.terminal_max_lines;
@@ -164,7 +165,7 @@ impl AdbDeckApp {
             local_pane,
             remote_pane: RemotePane::new_with_id("/sdcard", "remote_file_table_a"),
             remote_pane_b: RemotePane::new_with_id("/sdcard", "remote_file_table_b"),
-            local_disk: DiskSpace::default(),
+            local_disk: initial_local_disk,
             remote_disk: DiskSpace::default(),
             remote_disk_b: DiskSpace::default(),
             preview: PreviewState::default(),
@@ -1825,88 +1826,102 @@ impl eframe::App for AdbDeckApp {
 
                     ui.separator();
 
-                    // Grouped Menus — keeps toolbar crisp even when Dual Remote is enabled
-                    ui.menu_button("View ▾", |ui| {
-                        ui.set_min_width(180.0);
-                        if ui.checkbox(&mut self.config.dual_pane, "Dual Pane").changed() {
-                            self.config.save();
-                        }
-                        ui.add_enabled_ui(self.config.dual_pane, |ui| {
-                            if ui.checkbox(&mut self.config.dual_remote, "Dual Remote (Android <-> Android)").changed() {
-                                if self.config.dual_remote {
-                                    self.refresh_remote_b();
+                    // Grouped Menus with crisp vector SVG-style icons + chevrons
+                    theme::icon_menu_button(
+                        ui,
+                        "toolbar_view_menu",
+                        theme::MenuIcon::ViewEye,
+                        "View",
+                        pal,
+                        |ui| {
+                            ui.set_min_width(210.0);
+                            if ui.checkbox(&mut self.config.dual_pane, "Dual Pane").changed() {
+                                self.config.save();
+                            }
+                            ui.add_enabled_ui(self.config.dual_pane, |ui| {
+                                if ui.checkbox(&mut self.config.dual_remote, "Dual Remote (Android <-> Android)").changed() {
+                                    if self.config.dual_remote {
+                                        self.refresh_remote_b();
+                                    }
+                                    self.config.save();
                                 }
-                                self.config.save();
-                            }
-                        });
-                        if ui.checkbox(&mut self.preview.open, "Quick Preview Panel").changed() {}
-                        ui.checkbox(&mut self.config.show_hidden, "Show Hidden Files");
-                        ui.separator();
-                        ui.label(RichText::new("CRT Filter").small().weak());
-                        for mode in [
-                            crate::config::CrtMode::Off,
-                            crate::config::CrtMode::Static,
-                            crate::config::CrtMode::Animated,
-                        ] {
-                            if ui
-                                .selectable_label(self.config.crt_mode == mode, mode.label())
-                                .clicked()
-                            {
-                                self.config.crt_mode = mode;
-                                self.config.save();
-                            }
-                        }
-                    });
-
-                    ui.menu_button("Tools ▾", |ui| {
-                        ui.set_min_width(180.0);
-                        if ui.button("Wireless ADB...").clicked() {
-                            self.wireless_dlg.open = true;
-                            ui.close_menu();
-                        }
-                        if ui.button("Install APK...").clicked() {
-                            if let Some(p) = rfd::FileDialog::new()
-                                .add_filter("Android Package", &["apk"])
-                                .pick_file()
-                            {
-                                self.install_apk(p);
-                            }
-                            ui.close_menu();
-                        }
-                        if ui
-                            .add_enabled(self.active_device_online(), egui::Button::new("Capture Screenshot"))
-                            .clicked()
-                        {
-                            self.take_screenshot();
-                            ui.close_menu();
-                        }
-                        if self.scrcpy_available
-                            && ui
-                                .add_enabled(self.active_device_online(), egui::Button::new("Launch scrcpy"))
-                                .clicked()
-                        {
-                            self.launch_scrcpy();
-                            ui.close_menu();
-                        }
-                        ui.separator();
-                        if ui.button("Start ADB Server").clicked() {
-                            let cfg = self.config.adb_path.clone();
-                            let tx = self.evt_tx.clone();
-                            thread::spawn(move || {
-                                let msg = match start_adb_server(&cfg) {
-                                    Ok(p) => format!("ADB server started ({})", p.display()),
-                                    Err(e) => e,
-                                };
-                                let _ = tx.send(AppEvent::OpFinished {
-                                    msg,
-                                    refresh_remote: false,
-                                    refresh_local: false,
-                                    refresh_mounts: false,
-                                });
                             });
-                            ui.close_menu();
-                        }
-                    });
+                            let _ = ui.checkbox(&mut self.preview.open, "Quick Preview Panel");
+                            ui.checkbox(&mut self.config.show_hidden, "Show Hidden Files");
+                            ui.separator();
+                            ui.label(RichText::new("CRT Filter").small().weak());
+                            for mode in [
+                                crate::config::CrtMode::Off,
+                                crate::config::CrtMode::Static,
+                                crate::config::CrtMode::Animated,
+                            ] {
+                                if ui
+                                    .selectable_label(self.config.crt_mode == mode, mode.label())
+                                    .clicked()
+                                {
+                                    self.config.crt_mode = mode;
+                                    self.config.save();
+                                }
+                            }
+                        },
+                    );
+
+                    theme::icon_menu_button(
+                        ui,
+                        "toolbar_tools_menu",
+                        theme::MenuIcon::ToolsWrench,
+                        "Tools",
+                        pal,
+                        |ui| {
+                            ui.set_min_width(190.0);
+                            if ui.button("Wireless ADB...").clicked() {
+                                self.wireless_dlg.open = true;
+                                ui.close_menu();
+                            }
+                            if ui.button("Install APK...").clicked() {
+                                if let Some(p) = rfd::FileDialog::new()
+                                    .add_filter("Android Package", &["apk"])
+                                    .pick_file()
+                                {
+                                    self.install_apk(p);
+                                }
+                                ui.close_menu();
+                            }
+                            if ui
+                                .add_enabled(self.active_device_online(), egui::Button::new("Capture Screenshot"))
+                                .clicked()
+                            {
+                                self.take_screenshot();
+                                ui.close_menu();
+                            }
+                            if self.scrcpy_available
+                                && ui
+                                    .add_enabled(self.active_device_online(), egui::Button::new("Launch scrcpy"))
+                                    .clicked()
+                            {
+                                self.launch_scrcpy();
+                                ui.close_menu();
+                            }
+                            ui.separator();
+                            if ui.button("Start ADB Server").clicked() {
+                                let cfg = self.config.adb_path.clone();
+                                let tx = self.evt_tx.clone();
+                                thread::spawn(move || {
+                                    let msg = match start_adb_server(&cfg) {
+                                        Ok(p) => format!("ADB server started ({})", p.display()),
+                                        Err(e) => e,
+                                    };
+                                    let _ = tx.send(AppEvent::OpFinished {
+                                        msg,
+                                        refresh_remote: false,
+                                        refresh_local: false,
+                                        refresh_mounts: false,
+                                    });
+                                });
+                                ui.close_menu();
+                            }
+                        },
+                    );
 
                     // Compact square 28x28 vector icon actions on the right
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -2171,8 +2186,12 @@ impl eframe::App for AdbDeckApp {
                         egui::Vec2::new(right_w, full_rect.height()),
                     );
 
-                    // Left pane — strictly clipped & bounded so table resizing never affects right pane
-                    ui.scope_builder(egui::UiBuilder::new().max_rect(left_rect), |ui| {
+                    // Left pane — unique id_salt prevents egui_extras resize_column ID collisions!
+                    ui.scope_builder(
+                        egui::UiBuilder::new()
+                            .id_salt("adbdeck_pane_left")
+                            .max_rect(left_rect),
+                        |ui| {
                         ui.set_clip_rect(left_rect);
                         card_frame.show(ui, |ui| {
                             let inner_rect = ui.max_rect();
@@ -2231,8 +2250,12 @@ impl eframe::App for AdbDeckApp {
                         egui::Stroke::new(if split_resp.hovered() || split_resp.dragged() { 2.5_f32 } else { 1.0_f32 }, line_col),
                     );
 
-                    // Right pane — strictly clipped & bounded
-                    ui.scope_builder(egui::UiBuilder::new().max_rect(right_rect), |ui| {
+                    // Right pane — unique id_salt prevents egui_extras resize_column ID collisions!
+                    ui.scope_builder(
+                        egui::UiBuilder::new()
+                            .id_salt("adbdeck_pane_right")
+                            .max_rect(right_rect),
+                        |ui| {
                         ui.set_clip_rect(right_rect);
                         card_frame.show(ui, |ui| {
                             let inner_rect = ui.max_rect();

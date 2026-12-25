@@ -170,7 +170,7 @@ fn build_visuals(pal: Palette) -> Visuals {
 
     v.widgets.inactive.bg_fill = pal.bg_elevated;
     v.widgets.inactive.weak_bg_fill = pal.bg_elevated;
-    v.widgets.inactive.bg_stroke = Stroke::new(1.0_f32, pal.border);
+    v.widgets.inactive.bg_stroke = Stroke::new(1.0_f32, pal.border_strong);
     v.widgets.inactive.fg_stroke = Stroke::new(1.0_f32, pal.text_secondary);
     v.widgets.inactive.corner_radius = r;
 
@@ -458,6 +458,130 @@ pub fn icon_button(
 
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
         .on_hover_text(tooltip)
+}
+
+#[derive(Debug, Clone, Copy)]
+pub enum MenuIcon {
+    ViewEye,
+    ToolsWrench,
+}
+
+/// Draw a crisp compact dropdown menu button with an SVG-style vector icon and vector chevron.
+pub fn icon_menu_button<R>(
+    ui: &mut egui::Ui,
+    id_salt: &str,
+    icon: MenuIcon,
+    label: &str,
+    pal: Palette,
+    add_contents: impl FnOnce(&mut egui::Ui) -> R,
+) {
+    let popup_id = ui.make_persistent_id(id_salt);
+    let is_open = ui.memory(|m| m.is_popup_open(popup_id));
+
+    let font = FontId::new(13.0, FontFamily::Proportional);
+    let galley = ui.painter().layout_no_wrap(label.to_string(), font.clone(), pal.text_primary);
+    let pad_x = 10.0_f32;
+    let icon_w = 15.0_f32;
+    let gap = 6.0_f32;
+    let chev_w = 8.0_f32;
+    let total_w = pad_x + icon_w + gap + galley.size().x + 6.0 + chev_w + pad_x;
+    let size = egui::vec2(total_w, 28.0);
+    let (rect, resp) = ui.allocate_exact_size(size, egui::Sense::click());
+
+    if resp.clicked() {
+        ui.memory_mut(|m| m.toggle_popup(popup_id));
+    }
+
+    let bg = if is_open {
+        pal.accent_soft
+    } else if resp.hovered() {
+        pal.bg_hover
+    } else {
+        pal.bg_elevated
+    };
+    let border = if is_open {
+        pal.accent
+    } else if resp.hovered() {
+        pal.border_strong
+    } else {
+        pal.border
+    };
+    let fg = if is_open {
+        pal.accent
+    } else if resp.hovered() {
+        pal.text_primary
+    } else {
+        pal.text_secondary
+    };
+
+    let p = ui.painter();
+    p.rect_filled(rect, CornerRadius::same(6), bg);
+    p.rect_stroke(rect, CornerRadius::same(6), Stroke::new(1.0_f32, border), egui::StrokeKind::Inside);
+
+    let ic = Pos2::new(rect.left() + pad_x + icon_w * 0.5, rect.center().y);
+    let s = Stroke::new(1.4_f32, fg);
+    match icon {
+        MenuIcon::ViewEye => {
+            // Smooth eye outline built from two sampled quadratic arcs + crisp pupil
+            let steps = 10;
+            let mut top_pts = Vec::with_capacity(steps + 1);
+            let mut bot_pts = Vec::with_capacity(steps + 1);
+            for i in 0..=steps {
+                let t = i as f32 / steps as f32;
+                let x = ic.x - 6.8 + t * 13.6;
+                let arch = 4.0 * t * (1.0 - t) * 5.0;
+                top_pts.push(Pos2::new(x, ic.y - arch));
+                bot_pts.push(Pos2::new(x, ic.y + arch));
+            }
+            p.add(egui::Shape::line(top_pts, s));
+            p.add(egui::Shape::line(bot_pts, s));
+            p.circle_filled(ic, 2.0, fg);
+        }
+        MenuIcon::ToolsWrench => {
+            // Crisp diagonal wrench handle + open jaw ring
+            let handle_start = Pos2::new(ic.x - 5.2, ic.y + 5.2);
+            let handle_end = Pos2::new(ic.x + 1.8, ic.y - 1.8);
+            p.line_segment([handle_start, handle_end], Stroke::new(2.1_f32, fg));
+            let head_c = Pos2::new(ic.x + 3.2, ic.y - 3.2);
+            p.circle_filled(head_c, 3.6, fg);
+            // Cut out wrench jaw opening using button background color
+            p.rect_filled(
+                Rect::from_center_size(Pos2::new(head_c.x + 2.0, head_c.y - 2.0), egui::vec2(3.6, 3.6)),
+                CornerRadius::same(1),
+                bg,
+            );
+            p.circle_filled(Pos2::new(handle_start.x, handle_start.y), 1.1, fg);
+        }
+    }
+
+    let text_pos = Pos2::new(
+        rect.left() + pad_x + icon_w + gap,
+        rect.center().y - galley.size().y * 0.5,
+    );
+    p.galley(text_pos, galley, fg);
+
+    // Crisp vector down-chevron (never renders as a missing glyph box)
+    let cx = rect.right() - pad_x - chev_w * 0.5;
+    let cy = rect.center().y + 0.5;
+    p.add(egui::Shape::line(
+        vec![
+            Pos2::new(cx - 3.2, cy - 1.6),
+            Pos2::new(cx, cy + 1.8),
+            Pos2::new(cx + 3.2, cy - 1.6),
+        ],
+        Stroke::new(1.4_f32, fg),
+    ));
+
+    let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
+    egui::popup_below_widget(
+        ui,
+        popup_id,
+        &resp,
+        egui::PopupCloseBehavior::CloseOnClickOutside,
+        |ui| {
+            add_contents(ui);
+        },
+    );
 }
 
 /// Non-interactive CRT screen filter overlay (Static or Animated). Zero CPU cost when Off/Static.

@@ -170,7 +170,7 @@ impl LocalPane {
             }
         }
 
-        // Header strip
+        // Header strip (matches Android Device header height & disk bar placement)
         ui.horizontal(|ui| {
             ui.add(
                 egui::Label::new(
@@ -180,44 +180,53 @@ impl LocalPane {
                 )
                 .selectable(false),
             );
-            ui.add_space(4.0);
-            for drv in &self.drives {
-                let lbl = drv.to_string_lossy();
-                let short = lbl.trim_end_matches('\\');
-                let active = self.path.starts_with(drv);
-                let btn = if active {
-                    egui::Button::new(RichText::new(short).color(pal.accent))
-                        .fill(pal.accent_soft)
-                        .stroke(Stroke::new(1.0_f32, pal.accent))
-                } else {
-                    egui::Button::new(RichText::new(short).color(pal.text_secondary))
-                };
-                if ui.add(btn).clicked() {
-                    action = Some(LocalAction::Navigate(drv.clone()));
-                }
-            }
-            if disk.total > 0 {
-                ui.add(
-                    egui::ProgressBar::new((disk.used as f32 / disk.total as f32).clamp(0.0, 1.0))
-                        .desired_width(84.0)
-                        .desired_height(8.0),
-                )
-                .on_hover_text("Drive usage");
-                ui.add(
-                    egui::Label::new(
-                        RichText::new(format!("Free {}", format_bytes(disk.free)))
-                            .small()
-                            .color(pal.text_muted),
-                    )
-                    .selectable(false),
-                );
-            }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.add(
                     egui::Label::new(RichText::new(format!("{} items", self.entries.len())).color(pal.text_muted))
                         .selectable(false),
                 );
+                if disk.total > 0 {
+                    ui.add(
+                        egui::ProgressBar::new((disk.used as f32 / disk.total as f32).clamp(0.0, 1.0))
+                            .desired_width(76.0)
+                            .desired_height(8.0),
+                    )
+                    .on_hover_text(format!("{} / {} used", format_bytes(disk.used), format_bytes(disk.total)));
+                    ui.add(
+                        egui::Label::new(
+                            RichText::new(format!("Free {}", format_bytes(disk.free)))
+                                .small()
+                                .color(pal.text_muted),
+                        )
+                        .selectable(false),
+                    );
+                }
             });
+        });
+
+        // Drive pills row (aligns cleanly with Android Device bookmarks row)
+        ui.horizontal_wrapped(|ui| {
+            for drv in &self.drives {
+                let lbl = drv.to_string_lossy();
+                let short = lbl.trim_end_matches('\\');
+                let active = self.path.starts_with(drv);
+                let btn = egui::Button::new(
+                    RichText::new(short)
+                        .small()
+                        .color(if active { pal.accent } else { pal.text_secondary }),
+                )
+                .fill(if active { pal.accent_soft } else { pal.bg_elevated })
+                .stroke(if active {
+                    Stroke::new(1.0_f32, pal.accent)
+                } else {
+                    Stroke::new(1.0_f32, pal.border)
+                })
+                .corner_radius(CornerRadius::same(12))
+                .min_size(egui::vec2(0.0, 22.0));
+                if ui.add(btn).clicked() {
+                    action = Some(LocalAction::Navigate(drv.clone()));
+                }
+            }
         });
 
         ui.add_space(2.0);
@@ -312,24 +321,27 @@ impl LocalPane {
         let secondary_color = pal.text_secondary;
         let dark = pal.dark;
 
-        egui::ScrollArea::horizontal()
-            .id_salt("local_file_table_hscroll")
-            .auto_shrink([false, false])
-            .show(ui, |ui| {
+        let avail_w = ui.available_width().max(260.0);
+        let name_init = (avail_w - 250.0).max(150.0);
+        let name_max = (avail_w - 150.0).max(180.0);
+
+        ui.push_id("local_file_table_scope", |ui| {
         TableBuilder::new(ui)
-            .id_salt("local_file_table")
+            .id_salt("local_tbl_v4")
             .striped(true)
             .resizable(true)
             .sense(egui::Sense::click())
-            .column(Column::initial(240.0).at_least(100.0).clip(true))
-            .column(Column::initial(96.0).at_least(60.0).clip(true))
-            .column(Column::initial(145.0).at_least(90.0).clip(true))
+            .column(Column::initial(name_init).range(100.0..=name_max).clip(true))
+            .column(Column::initial(88.0).range(56.0..=160.0).clip(true))
+            .column(Column::remainder().at_least(110.0).clip(true))
             .header(28.0, |mut h| {
                 h.col(|ui| {
-                    if ui.selectable_label(false, RichText::new(sort_hdr("Name", SortCol::Name, self.sort_col, self.sort_asc)).color(secondary_color).font(egui::FontId::new(12.5, crate::ui::theme::semibold_family()))).clicked() {
-                        toggle_sort(&mut self.sort_col, &mut self.sort_asc, SortCol::Name);
-                        self.sort_entries();
-                    }
+                    ui.horizontal_centered(|ui| {
+                        if ui.selectable_label(false, RichText::new(sort_hdr("Name", SortCol::Name, self.sort_col, self.sort_asc)).color(secondary_color).font(egui::FontId::new(12.5, crate::ui::theme::semibold_family()))).clicked() {
+                            toggle_sort(&mut self.sort_col, &mut self.sort_asc, SortCol::Name);
+                            self.sort_entries();
+                        }
+                    });
                 });
                 h.col(|ui| {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -340,10 +352,12 @@ impl LocalPane {
                     });
                 });
                 h.col(|ui| {
-                    if ui.selectable_label(false, RichText::new(sort_hdr("Modified", SortCol::Modified, self.sort_col, self.sort_asc)).color(secondary_color).font(egui::FontId::new(12.5, crate::ui::theme::semibold_family()))).clicked() {
-                        toggle_sort(&mut self.sort_col, &mut self.sort_asc, SortCol::Modified);
-                        self.sort_entries();
-                    }
+                    ui.horizontal_centered(|ui| {
+                        if ui.selectable_label(false, RichText::new(sort_hdr("Modified", SortCol::Modified, self.sort_col, self.sort_asc)).color(secondary_color).font(egui::FontId::new(12.5, crate::ui::theme::semibold_family()))).clicked() {
+                            toggle_sort(&mut self.sort_col, &mut self.sort_asc, SortCol::Modified);
+                            self.sort_entries();
+                        }
+                    });
                 });
             })
             .body(|body| {
@@ -457,7 +471,7 @@ impl LocalPane {
                     }
                 });
             });
-            });
+        });
         action
     }
 }
@@ -906,28 +920,30 @@ impl RemotePane {
         let secondary_color = pal.text_secondary;
         let dark = pal.dark;
 
-        let hscroll_id = format!("{}_hscroll", self.table_id);
-        let tbl_id = self.table_id.clone();
-        egui::ScrollArea::horizontal()
-            .id_salt(hscroll_id)
-            .auto_shrink([false, false])
-            .show(ui, |ui| {
+        let tbl_id = format!("{}_v4", self.table_id);
+        let avail_w = ui.available_width().max(320.0);
+        let name_init = (avail_w - 426.0).max(110.0);
+        let name_max = (avail_w - 250.0).max(150.0);
+
+        ui.push_id(&tbl_id, |ui| {
         TableBuilder::new(ui)
-            .id_salt(tbl_id)
+            .id_salt(&tbl_id)
             .striped(true)
             .resizable(true)
             .sense(egui::Sense::click())
-            .column(Column::initial(230.0).at_least(100.0).clip(true))
-            .column(Column::initial(92.0).at_least(58.0).clip(true))
-            .column(Column::initial(138.0).at_least(90.0).clip(true))
-            .column(Column::initial(98.0).at_least(66.0).clip(true))
-            .column(Column::initial(100.0).at_least(64.0).clip(true))
+            .column(Column::initial(name_init).range(90.0..=name_max).clip(true))
+            .column(Column::initial(78.0).range(52.0..=150.0).clip(true))
+            .column(Column::initial(132.0).range(86.0..=190.0).clip(true))
+            .column(Column::initial(92.0).range(64.0..=140.0).clip(true))
+            .column(Column::remainder().at_least(92.0).clip(true))
             .header(28.0, |mut h| {
                 h.col(|ui| {
-                    if ui.selectable_label(false, RichText::new(sort_hdr("Name", SortCol::Name, self.sort_col, self.sort_asc)).color(secondary_color).font(egui::FontId::new(12.5, crate::ui::theme::semibold_family()))).clicked() {
-                        toggle_sort(&mut self.sort_col, &mut self.sort_asc, SortCol::Name);
-                        self.sort_entries();
-                    }
+                    ui.horizontal_centered(|ui| {
+                        if ui.selectable_label(false, RichText::new(sort_hdr("Name", SortCol::Name, self.sort_col, self.sort_asc)).color(secondary_color).font(egui::FontId::new(12.5, crate::ui::theme::semibold_family()))).clicked() {
+                            toggle_sort(&mut self.sort_col, &mut self.sort_asc, SortCol::Name);
+                            self.sort_entries();
+                        }
+                    });
                 });
                 h.col(|ui| {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -938,16 +954,22 @@ impl RemotePane {
                     });
                 });
                 h.col(|ui| {
-                    if ui.selectable_label(false, RichText::new(sort_hdr("Modified", SortCol::Modified, self.sort_col, self.sort_asc)).color(secondary_color).font(egui::FontId::new(12.5, crate::ui::theme::semibold_family()))).clicked() {
-                        toggle_sort(&mut self.sort_col, &mut self.sort_asc, SortCol::Modified);
-                        self.sort_entries();
-                    }
+                    ui.horizontal_centered(|ui| {
+                        if ui.selectable_label(false, RichText::new(sort_hdr("Modified", SortCol::Modified, self.sort_col, self.sort_asc)).color(secondary_color).font(egui::FontId::new(12.5, crate::ui::theme::semibold_family()))).clicked() {
+                            toggle_sort(&mut self.sort_col, &mut self.sort_asc, SortCol::Modified);
+                            self.sort_entries();
+                        }
+                    });
                 });
                 h.col(|ui| {
-                    ui.add(egui::Label::new(RichText::new("Perms").color(secondary_color).font(egui::FontId::new(12.5, crate::ui::theme::semibold_family()))).selectable(false));
+                    ui.horizontal_centered(|ui| {
+                        let _ = ui.selectable_label(false, RichText::new("Perms").color(secondary_color).font(egui::FontId::new(12.5, crate::ui::theme::semibold_family())));
+                    });
                 });
                 h.col(|ui| {
-                    ui.add(egui::Label::new(RichText::new("Owner").color(secondary_color).font(egui::FontId::new(12.5, crate::ui::theme::semibold_family()))).selectable(false));
+                    ui.horizontal_centered(|ui| {
+                        let _ = ui.selectable_label(false, RichText::new("Owner").color(secondary_color).font(egui::FontId::new(12.5, crate::ui::theme::semibold_family())));
+                    });
                 });
             })
             .body(|body| {
@@ -1081,7 +1103,7 @@ impl RemotePane {
                     }
                 });
             });
-            });
+        });
 
         action
     }
