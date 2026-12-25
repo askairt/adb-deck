@@ -1,5 +1,5 @@
 use crate::adb::{format_bytes, format_mode};
-use crate::config::{AppConfig, ConflictPolicy, ThemeMode};
+use crate::config::{AppConfig, ConflictPolicy, CrtMode, ThemeMode};
 use crate::transfer::{ConflictDecision, ConflictPrompt};
 use egui::{Color32, RichText, ScrollArea, TextEdit};
 
@@ -501,6 +501,16 @@ pub fn render_settings_dialog(ctx: &egui::Context, dlg: &mut SettingsDialog) -> 
                 if ui.add(egui::Slider::new(&mut pct, 85.0..=140.0).suffix("%")).changed() {
                     dlg.draft.ui_scale = pct / 100.0;
                 }
+                ui.end_row();
+
+                ui.label("CRT Filter:");
+                egui::ComboBox::from_id_salt("set_crt")
+                    .selected_text(dlg.draft.crt_mode.label())
+                    .show_ui(ui, |ui| {
+                        ui.selectable_value(&mut dlg.draft.crt_mode, CrtMode::Off, "Off");
+                        ui.selectable_value(&mut dlg.draft.crt_mode, CrtMode::Static, "Static");
+                        ui.selectable_value(&mut dlg.draft.crt_mode, CrtMode::Animated, "Animated");
+                    });
                 ui.end_row();
 
                 ui.label("Transfer concurrency:");

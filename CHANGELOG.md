@@ -2,6 +2,19 @@
 
 All notable releases for **AdbDeck** follow the [`YYMMDD-HHMM` UTC versioning format](https://github.com/askairt/cineratv) (`vYYMMDD-HHMM` git tags).
 
+## [261225-1228] - 2026-12-25
+
+### Fixed
+- **Dual-Pane Column Resizing**: Replaced non-resizable `Column::exact(...)` columns with `Column::initial(...).at_least(...).clip(true)` in both Local PC and Android file tables and wrapped each table in its own horizontal `ScrollArea` so resizing never overflows.
+- **Dual-Remote Table ID Collision**: Assigned distinct `table_id`s (`remote_file_table_a` / `remote_file_table_b`) so resizing one Android pane never corrupts the other.
+- **Pane Clipping & Splitter**: Bounded left and right panes strictly via `UiBuilder::max_rect` + `clip_rect` and added a draggable vertical split divider (`dual_split_ratio`, persisted in `config.json`).
+
+### Changed
+- **Compact Grouped Top Toolbar**: Reorganized top bar into compact **`View ▾`** and **`Tools ▾`** dropdown menus plus `28×28` square vector icon buttons (Dual Pane, Dual Remote, Quick Preview, Screenshot, CRT Filter cycle, Theme toggle, Settings) so controls never overlap even when Dual Remote is active.
+
+### Added
+- **CRT Filter (`Off` / `Static` / `Animated`)**: Non-interactive foreground overlay with scanlines, phosphor tint, edge vignette, and (in Animated mode) a rolling refresh beam, subtle flicker, and sparse static specks. Toggle from the top-bar icon button, **View ▾**, or **Settings** (persisted in `config.json`).
+
 ## [261225-1212] - 2026-12-25
 
 Initial public release of **AdbDeck** — a lightweight, single-executable Windows ADB File Manager GUI built in Rust (`eframe`/`egui` + `glow`) with a direct ADB TCP protocol engine (`127.0.0.1:5037`).

@@ -162,8 +162,8 @@ impl AdbDeckApp {
             root_mode: false,
             root_state: RootPanelState::default(),
             local_pane,
-            remote_pane: RemotePane::new("/sdcard"),
-            remote_pane_b: RemotePane::new("/sdcard"),
+            remote_pane: RemotePane::new_with_id("/sdcard", "remote_file_table_a"),
+            remote_pane_b: RemotePane::new_with_id("/sdcard", "remote_file_table_b"),
             local_disk: DiskSpace::default(),
             remote_disk: DiskSpace::default(),
             remote_disk_b: DiskSpace::default(),
@@ -1732,31 +1732,29 @@ impl eframe::App for AdbDeckApp {
         let dark = self.dark_mode();
         let pal = theme::Palette::for_mode(dark);
 
-        // Top toolbar
+        // Top toolbar — compact, grouped, zero-overlap at any window width
         egui::TopBottomPanel::top("top_toolbar")
-            .exact_height(48.0)
+            .exact_height(46.0)
             .frame(
                 egui::Frame::NONE
                     .fill(pal.bg_panel)
-                    .inner_margin(egui::Margin::symmetric(14, 6))
+                    .inner_margin(egui::Margin::symmetric(12, 6))
                     .stroke(egui::Stroke::new(1.0_f32, pal.border)),
             )
             .show(ctx, |ui| {
                 ui.horizontal_centered(|ui| {
-                    // Brand badge
                     let brand_color = if self.root_mode { pal.warning } else { pal.accent };
                     ui.add(
                         egui::Label::new(
                             RichText::new("AdbDeck")
-                                .font(egui::FontId::new(16.5, theme::semibold_family()))
+                                .font(egui::FontId::new(16.0, theme::semibold_family()))
                                 .color(brand_color),
                         )
                         .selectable(false),
                     );
-                    ui.add_space(4.0);
                     ui.separator();
 
-                    // Device selector
+                    // Device selector (compact, truncates cleanly)
                     let sel_label = self
                         .active_serial
                         .as_ref()
@@ -1766,7 +1764,8 @@ impl eframe::App for AdbDeckApp {
 
                     let mut next_serial = None;
                     egui::ComboBox::from_id_salt("device_picker")
-                        .width(260.0)
+                        .width(210.0)
+                        .truncate()
                         .selected_text(sel_label)
                         .show_ui(ui, |ui| {
                             for d in &self.devices {
@@ -1791,100 +1790,106 @@ impl eframe::App for AdbDeckApp {
                         self.select_device(s);
                     }
 
-                    // Root Mode Toggle
+                    // Compact Root Mode pill
                     let is_rooted = self.root_state.info.kind.is_rooted();
+                    let root_lbl = if self.root_mode {
+                        "ROOT ON"
+                    } else if is_rooted {
+                        "ROOT"
+                    } else {
+                        "No Root"
+                    };
                     let root_btn = if self.root_mode {
-                        egui::Button::new(RichText::new("ROOT ON").color(pal.warning))
+                        egui::Button::new(RichText::new(root_lbl).color(pal.warning).small())
                             .fill(pal.warning_soft)
                             .stroke(egui::Stroke::new(1.0_f32, pal.warning))
                     } else if is_rooted {
-                        egui::Button::new(RichText::new(format!("Root ({})", self.root_state.info.kind.label())).color(pal.text_primary))
+                        egui::Button::new(RichText::new(root_lbl).color(pal.text_primary).small())
                     } else {
-                        egui::Button::new(RichText::new("No Root").color(pal.text_muted))
+                        egui::Button::new(RichText::new(root_lbl).color(pal.text_muted).small())
                     };
                     if ui
                         .add_enabled(is_rooted || self.root_mode, root_btn)
-                        .on_hover_text("Toggle persistent su elevation for file browsing & transfers")
+                        .on_hover_text(format!(
+                            "Root: {} — click to toggle persistent su elevation",
+                            self.root_state.info.kind.label()
+                        ))
                         .clicked()
                     {
                         self.root_mode = !self.root_mode;
                         self.refresh_remote();
-                    }
-
-                    ui.separator();
-                    if ui.button("Wireless ADB").clicked() {
-                        self.wireless_dlg.open = true;
-                    }
-                    if ui
-                        .selectable_label(self.config.dual_pane, "Dual Pane")
-                        .clicked()
-                    {
-                        self.config.dual_pane = !self.config.dual_pane;
-                        self.config.save();
-                    }
-                    if self.config.dual_pane
-                        && ui
-                            .selectable_label(self.config.dual_remote, "Dual Remote")
-                            .on_hover_text("Left pane = second Android pane")
-                            .clicked()
-                    {
-                        self.config.dual_remote = !self.config.dual_remote;
                         if self.config.dual_remote {
                             self.refresh_remote_b();
                         }
                     }
-                    if ui
-                        .selectable_label(self.preview.open, "Preview")
-                        .clicked()
-                    {
-                        self.preview.open = !self.preview.open;
-                    }
-                    if ui
-                        .add_enabled(self.active_device_online(), egui::Button::new("Screenshot"))
-                        .on_hover_text("Capture device screen to PNG")
-                        .clicked()
-                    {
-                        self.take_screenshot();
-                    }
-                    if self.scrcpy_available
-                        && ui
-                            .add_enabled(self.active_device_online(), egui::Button::new("scrcpy"))
-                            .on_hover_text("Launch scrcpy screen mirror")
-                            .clicked()
-                    {
-                        self.launch_scrcpy();
-                    }
-                    if ui
-                        .selectable_label(self.config.show_hidden, "Hidden")
-                        .clicked()
-                    {
-                        self.config.show_hidden = !self.config.show_hidden;
-                    }
-                    if ui.button("Install APK").clicked() {
-                        if let Some(p) = rfd::FileDialog::new()
-                            .add_filter("Android Package", &["apk"])
-                            .pick_file()
-                        {
-                            self.install_apk(p);
-                        }
-                    }
 
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.button("Settings").clicked() {
-                            self.settings_dlg.draft = self.config.clone();
-                            self.settings_dlg.open = true;
-                        }
-                        let theme_lbl = if dark { "Light Mode" } else { "Dark Mode" };
-                        if ui.button(theme_lbl).clicked() {
-                            self.config.theme = if dark {
-                                ThemeMode::Light
-                            } else {
-                                ThemeMode::Dark
-                            };
-                            theme::apply_theme_and_style(ctx, &self.config.theme, self.config.ui_scale);
+                    ui.separator();
+
+                    // Grouped Menus — keeps toolbar crisp even when Dual Remote is enabled
+                    ui.menu_button("View ▾", |ui| {
+                        ui.set_min_width(180.0);
+                        if ui.checkbox(&mut self.config.dual_pane, "Dual Pane").changed() {
                             self.config.save();
                         }
-                        if ui.button("Start Server").clicked() {
+                        ui.add_enabled_ui(self.config.dual_pane, |ui| {
+                            if ui.checkbox(&mut self.config.dual_remote, "Dual Remote (Android <-> Android)").changed() {
+                                if self.config.dual_remote {
+                                    self.refresh_remote_b();
+                                }
+                                self.config.save();
+                            }
+                        });
+                        if ui.checkbox(&mut self.preview.open, "Quick Preview Panel").changed() {}
+                        ui.checkbox(&mut self.config.show_hidden, "Show Hidden Files");
+                        ui.separator();
+                        ui.label(RichText::new("CRT Filter").small().weak());
+                        for mode in [
+                            crate::config::CrtMode::Off,
+                            crate::config::CrtMode::Static,
+                            crate::config::CrtMode::Animated,
+                        ] {
+                            if ui
+                                .selectable_label(self.config.crt_mode == mode, mode.label())
+                                .clicked()
+                            {
+                                self.config.crt_mode = mode;
+                                self.config.save();
+                            }
+                        }
+                    });
+
+                    ui.menu_button("Tools ▾", |ui| {
+                        ui.set_min_width(180.0);
+                        if ui.button("Wireless ADB...").clicked() {
+                            self.wireless_dlg.open = true;
+                            ui.close_menu();
+                        }
+                        if ui.button("Install APK...").clicked() {
+                            if let Some(p) = rfd::FileDialog::new()
+                                .add_filter("Android Package", &["apk"])
+                                .pick_file()
+                            {
+                                self.install_apk(p);
+                            }
+                            ui.close_menu();
+                        }
+                        if ui
+                            .add_enabled(self.active_device_online(), egui::Button::new("Capture Screenshot"))
+                            .clicked()
+                        {
+                            self.take_screenshot();
+                            ui.close_menu();
+                        }
+                        if self.scrcpy_available
+                            && ui
+                                .add_enabled(self.active_device_online(), egui::Button::new("Launch scrcpy"))
+                                .clicked()
+                        {
+                            self.launch_scrcpy();
+                            ui.close_menu();
+                        }
+                        ui.separator();
+                        if ui.button("Start ADB Server").clicked() {
                             let cfg = self.config.adb_path.clone();
                             let tx = self.evt_tx.clone();
                             thread::spawn(move || {
@@ -1899,6 +1904,77 @@ impl eframe::App for AdbDeckApp {
                                     refresh_mounts: false,
                                 });
                             });
+                            ui.close_menu();
+                        }
+                    });
+
+                    // Compact square 28x28 vector icon actions on the right
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.spacing_mut().item_spacing.x = 5.0;
+                        if theme::icon_button(ui, theme::ToolbarIcon::Settings, "Settings", false, pal, None).clicked() {
+                            self.settings_dlg.draft = self.config.clone();
+                            self.settings_dlg.open = true;
+                        }
+                        let (t_icon, t_tip) = if dark {
+                            (theme::ToolbarIcon::ThemeSun, "Switch to Light Mode")
+                        } else {
+                            (theme::ToolbarIcon::ThemeMoon, "Switch to Dark Mode")
+                        };
+                        if theme::icon_button(ui, t_icon, t_tip, false, pal, None).clicked() {
+                            self.config.theme = if dark {
+                                ThemeMode::Light
+                            } else {
+                                ThemeMode::Dark
+                            };
+                            theme::apply_theme_and_style(ctx, &self.config.theme, self.config.ui_scale);
+                            self.config.save();
+                        }
+                        let crt_tip = format!(
+                            "CRT Filter: {} (click to cycle Off / Static / Animated)",
+                            self.config.crt_mode.label()
+                        );
+                        let crt_active = self.config.crt_mode != crate::config::CrtMode::Off;
+                        let crt_accent = if self.config.crt_mode == crate::config::CrtMode::Animated {
+                            Some(pal.success)
+                        } else {
+                            None
+                        };
+                        if theme::icon_button(ui, theme::ToolbarIcon::Crt, &crt_tip, crt_active, pal, crt_accent).clicked() {
+                            self.config.crt_mode = self.config.crt_mode.next();
+                            self.config.save();
+                        }
+                        if ui
+                            .add_enabled_ui(self.active_device_online(), |ui| {
+                                theme::icon_button(ui, theme::ToolbarIcon::Screenshot, "Capture Screenshot", false, pal, None)
+                            })
+                            .inner
+                            .clicked()
+                        {
+                            self.take_screenshot();
+                        }
+                        if theme::icon_button(ui, theme::ToolbarIcon::Preview, "Toggle Quick Preview", self.preview.open, pal, None).clicked() {
+                            self.preview.open = !self.preview.open;
+                        }
+                        if self.config.dual_pane
+                            && theme::icon_button(
+                                ui,
+                                theme::ToolbarIcon::DualRemote,
+                                "Toggle Dual Remote (Android <-> Android)",
+                                self.config.dual_remote,
+                                pal,
+                                None,
+                            )
+                            .clicked()
+                        {
+                            self.config.dual_remote = !self.config.dual_remote;
+                            if self.config.dual_remote {
+                                self.refresh_remote_b();
+                            }
+                            self.config.save();
+                        }
+                        if theme::icon_button(ui, theme::ToolbarIcon::Split, "Toggle Dual Pane", self.config.dual_pane, pal, None).clicked() {
+                            self.config.dual_pane = !self.config.dual_pane;
+                            self.config.save();
                         }
                     });
                 });
@@ -2075,45 +2151,37 @@ impl eframe::App for AdbDeckApp {
                     .inner_margin(egui::Margin::same(12));
 
                 if self.config.dual_pane {
-                    let gap = 10.0;
-                    let half_w = (ui.available_width() - gap) * 0.5;
-                    let h = ui.available_height();
-                    ui.horizontal(|ui| {
-                        ui.allocate_ui(egui::Vec2::new(half_w, h), |ui| {
-                            card_frame.show(ui, |ui| {
-                                ui.set_min_size(egui::Vec2::new((half_w - 26.0).max(100.0), (h - 26.0).max(100.0)));
-                                ui.vertical(|ui| {
-                                    if self.config.dual_remote {
-                                        if let Some(act) = self.remote_pane_b.ui(
-                                            ui,
-                                            &self.config.bookmarks,
-                                            &self.config.root_bookmarks,
-                                            self.config.show_hidden,
-                                            has_dev,
-                                            self.root_mode,
-                                            pal,
-                                            self.remote_disk_b,
-                                        ) {
-                                            self.handle_remote_b_action(act);
-                                        }
-                                    } else if let Some(act) = self.local_pane.ui(
-                                        ui,
-                                        self.config.show_hidden,
-                                        has_dev,
-                                        pal,
-                                        self.local_disk,
-                                    ) {
-                                        self.handle_local_action(act);
-                                    }
-                                });
-                            });
-                        });
-                        ui.add_space(gap);
-                        ui.allocate_ui(egui::Vec2::new(half_w, h), |ui| {
-                            card_frame.show(ui, |ui| {
-                                ui.set_min_size(egui::Vec2::new((half_w - 26.0).max(100.0), (h - 26.0).max(100.0)));
-                                ui.vertical(|ui| {
-                                    if let Some(act) = self.remote_pane.ui(
+                    let full_rect = ui.available_rect_before_wrap();
+                    let gap = 10.0_f32;
+                    let ratio = self.config.dual_split_ratio.clamp(0.25, 0.75);
+                    let usable_w = (full_rect.width() - gap).max(200.0);
+                    let left_w = (usable_w * ratio).round();
+                    let right_w = (usable_w - left_w).max(100.0);
+
+                    let left_rect = egui::Rect::from_min_size(
+                        full_rect.min,
+                        egui::Vec2::new(left_w, full_rect.height()),
+                    );
+                    let split_rect = egui::Rect::from_min_size(
+                        egui::Pos2::new(left_rect.max.x, full_rect.min.y),
+                        egui::Vec2::new(gap, full_rect.height()),
+                    );
+                    let right_rect = egui::Rect::from_min_size(
+                        egui::Pos2::new(split_rect.max.x, full_rect.min.y),
+                        egui::Vec2::new(right_w, full_rect.height()),
+                    );
+
+                    // Left pane — strictly clipped & bounded so table resizing never affects right pane
+                    ui.scope_builder(egui::UiBuilder::new().max_rect(left_rect), |ui| {
+                        ui.set_clip_rect(left_rect);
+                        card_frame.show(ui, |ui| {
+                            let inner_rect = ui.max_rect();
+                            ui.set_min_size(inner_rect.size());
+                            ui.set_max_size(inner_rect.size());
+                            ui.set_clip_rect(inner_rect.expand(1.0));
+                            ui.vertical(|ui| {
+                                if self.config.dual_remote {
+                                    if let Some(act) = self.remote_pane_b.ui(
                                         ui,
                                         &self.config.bookmarks,
                                         &self.config.root_bookmarks,
@@ -2121,16 +2189,76 @@ impl eframe::App for AdbDeckApp {
                                         has_dev,
                                         self.root_mode,
                                         pal,
-                                        self.remote_disk,
+                                        self.remote_disk_b,
                                     ) {
-                                        self.handle_remote_action(act);
+                                        self.handle_remote_b_action(act);
                                     }
-                                });
+                                } else if let Some(act) = self.local_pane.ui(
+                                    ui,
+                                    self.config.show_hidden,
+                                    has_dev,
+                                    pal,
+                                    self.local_disk,
+                                ) {
+                                    self.handle_local_action(act);
+                                }
+                            });
+                        });
+                    });
+
+                    // Draggable vertical splitter between left & right panes
+                    let split_resp = ui
+                        .interact(split_rect, ui.id().with("dual_pane_splitter"), egui::Sense::drag())
+                        .on_hover_cursor(egui::CursorIcon::ResizeHorizontal);
+                    if split_resp.dragged() {
+                        let new_left = (left_w + split_resp.drag_delta().x).clamp(usable_w * 0.25, usable_w * 0.75);
+                        self.config.dual_split_ratio = new_left / usable_w;
+                    }
+                    if split_resp.drag_stopped() {
+                        self.config.save();
+                    }
+                    let line_col = if split_resp.hovered() || split_resp.dragged() {
+                        pal.accent
+                    } else {
+                        pal.border
+                    };
+                    let mid_x = split_rect.center().x;
+                    ui.painter().line_segment(
+                        [
+                            egui::Pos2::new(mid_x, split_rect.top() + 18.0),
+                            egui::Pos2::new(mid_x, split_rect.bottom() - 18.0),
+                        ],
+                        egui::Stroke::new(if split_resp.hovered() || split_resp.dragged() { 2.5_f32 } else { 1.0_f32 }, line_col),
+                    );
+
+                    // Right pane — strictly clipped & bounded
+                    ui.scope_builder(egui::UiBuilder::new().max_rect(right_rect), |ui| {
+                        ui.set_clip_rect(right_rect);
+                        card_frame.show(ui, |ui| {
+                            let inner_rect = ui.max_rect();
+                            ui.set_min_size(inner_rect.size());
+                            ui.set_max_size(inner_rect.size());
+                            ui.set_clip_rect(inner_rect.expand(1.0));
+                            ui.vertical(|ui| {
+                                if let Some(act) = self.remote_pane.ui(
+                                    ui,
+                                    &self.config.bookmarks,
+                                    &self.config.root_bookmarks,
+                                    self.config.show_hidden,
+                                    has_dev,
+                                    self.root_mode,
+                                    pal,
+                                    self.remote_disk,
+                                ) {
+                                    self.handle_remote_action(act);
+                                }
                             });
                         });
                     });
                 } else {
                     card_frame.show(ui, |ui| {
+                        let inner_rect = ui.max_rect();
+                        ui.set_clip_rect(inner_rect.expand(1.0));
                         if let Some(act) = self.remote_pane.ui(
                             ui,
                             &self.config.bookmarks,
@@ -2165,6 +2293,8 @@ impl eframe::App for AdbDeckApp {
         }
 
         self.render_modals(ctx, &snap);
+        let t = ctx.input(|i| i.time);
+        theme::draw_crt_overlay(ctx, self.config.crt_mode, t);
     }
 }
 

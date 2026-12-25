@@ -312,14 +312,18 @@ impl LocalPane {
         let secondary_color = pal.text_secondary;
         let dark = pal.dark;
 
+        egui::ScrollArea::horizontal()
+            .id_salt("local_file_table_hscroll")
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
         TableBuilder::new(ui)
             .id_salt("local_file_table")
             .striped(true)
             .resizable(true)
             .sense(egui::Sense::click())
-            .column(Column::initial(260.0).at_least(130.0))
-            .column(Column::exact(96.0))
-            .column(Column::remainder().at_least(135.0))
+            .column(Column::initial(240.0).at_least(100.0).clip(true))
+            .column(Column::initial(96.0).at_least(60.0).clip(true))
+            .column(Column::initial(145.0).at_least(90.0).clip(true))
             .header(28.0, |mut h| {
                 h.col(|ui| {
                     if ui.selectable_label(false, RichText::new(sort_hdr("Name", SortCol::Name, self.sort_col, self.sort_asc)).color(secondary_color).font(egui::FontId::new(12.5, crate::ui::theme::semibold_family()))).clicked() {
@@ -452,6 +456,7 @@ impl LocalPane {
                         action = Some(a);
                     }
                 });
+            });
             });
         action
     }
@@ -592,10 +597,11 @@ pub struct RemotePane {
     pub error: Option<String>,
     pub tabs: Vec<String>,
     pub active_tab: usize,
+    pub table_id: String,
 }
 
 impl RemotePane {
-    pub fn new(start: &str) -> Self {
+    pub fn new_with_id(start: &str, table_id: &str) -> Self {
         Self {
             path: start.to_string(),
             path_input: start.to_string(),
@@ -611,6 +617,7 @@ impl RemotePane {
             error: None,
             tabs: vec![start.to_string()],
             active_tab: 0,
+            table_id: table_id.to_string(),
         }
     }
 
@@ -899,16 +906,22 @@ impl RemotePane {
         let secondary_color = pal.text_secondary;
         let dark = pal.dark;
 
+        let hscroll_id = format!("{}_hscroll", self.table_id);
+        let tbl_id = self.table_id.clone();
+        egui::ScrollArea::horizontal()
+            .id_salt(hscroll_id)
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
         TableBuilder::new(ui)
-            .id_salt("remote_file_table")
+            .id_salt(tbl_id)
             .striped(true)
             .resizable(true)
             .sense(egui::Sense::click())
-            .column(Column::initial(260.0).at_least(130.0))
-            .column(Column::exact(96.0))
-            .column(Column::exact(140.0))
-            .column(Column::exact(102.0))
-            .column(Column::remainder().at_least(90.0))
+            .column(Column::initial(230.0).at_least(100.0).clip(true))
+            .column(Column::initial(92.0).at_least(58.0).clip(true))
+            .column(Column::initial(138.0).at_least(90.0).clip(true))
+            .column(Column::initial(98.0).at_least(66.0).clip(true))
+            .column(Column::initial(100.0).at_least(64.0).clip(true))
             .header(28.0, |mut h| {
                 h.col(|ui| {
                     if ui.selectable_label(false, RichText::new(sort_hdr("Name", SortCol::Name, self.sort_col, self.sort_asc)).color(secondary_color).font(egui::FontId::new(12.5, crate::ui::theme::semibold_family()))).clicked() {
@@ -1067,6 +1080,7 @@ impl RemotePane {
                         action = Some(a);
                     }
                 });
+            });
             });
 
         action

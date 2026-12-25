@@ -8,6 +8,32 @@ pub enum ThemeMode {
     Light,
 }
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+pub enum CrtMode {
+    #[default]
+    Off,
+    Static,
+    Animated,
+}
+
+impl CrtMode {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Off => "Off",
+            Self::Static => "Static",
+            Self::Animated => "Animated",
+        }
+    }
+
+    pub fn next(self) -> Self {
+        match self {
+            Self::Off => Self::Static,
+            Self::Static => Self::Animated,
+            Self::Animated => Self::Off,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub enum ConflictPolicy {
     Ask,
@@ -30,6 +56,10 @@ pub struct AppConfig {
     pub theme: ThemeMode,
     #[serde(default = "default_ui_scale")]
     pub ui_scale: f32,
+    #[serde(default)]
+    pub crt_mode: CrtMode,
+    #[serde(default = "default_split_ratio")]
+    pub dual_split_ratio: f32,
     pub dual_pane: bool,
     pub show_hidden: bool,
     pub local_start_dir: String,
@@ -65,6 +95,8 @@ impl Default for AppConfig {
             adb_port: 5037,
             theme: ThemeMode::Dark,
             ui_scale: default_ui_scale(),
+            crt_mode: CrtMode::Off,
+            dual_split_ratio: default_split_ratio(),
             dual_pane: true,
             show_hidden: false,
             local_start_dir: home,
@@ -115,6 +147,10 @@ fn default_ui_scale() -> f32 {
     1.05
 }
 
+fn default_split_ratio() -> f32 {
+    0.5
+}
+
 impl AppConfig {
     pub fn config_path() -> Option<PathBuf> {
         ProjectDirs::from("com", "adbdeck", "AdbDeck")
@@ -154,6 +190,7 @@ impl AppConfig {
 
     pub fn clamp_tunables(&mut self) {
         self.ui_scale = self.ui_scale.clamp(0.85, 1.40);
+        self.dual_split_ratio = self.dual_split_ratio.clamp(0.25, 0.75);
         self.transfer_concurrency = self.transfer_concurrency.clamp(1, 4);
         self.io_buffer_kib = self.io_buffer_kib.clamp(64, 512);
         self.socket_timeout_secs = self.socket_timeout_secs.clamp(5, 120);
