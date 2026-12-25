@@ -1713,6 +1713,12 @@ impl AdbDeckApp {
 }
 
 impl eframe::App for AdbDeckApp {
+    fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
+        theme::Palette::for_mode(self.dark_mode())
+            .bg_canvas
+            .to_normalized_gamma_f32()
+    }
+
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
         self.config.save();
         self.terminal.disconnect();
@@ -1724,8 +1730,9 @@ impl eframe::App for AdbDeckApp {
         let dirty = self.poll_events();
         self.handle_drag_drop(ctx);
 
+        let closing = ctx.input(|i| i.viewport().close_requested());
         let snap = self.engine.snapshot();
-        if dirty || self.engine.has_activity() || self.terminal.is_connected() {
+        if !closing && (dirty || self.engine.has_activity() || self.terminal.is_connected()) {
             // Keep smooth ~30 Hz updates during active streaming/terminal; sleep when idle (~0% CPU).
             ctx.request_repaint_after(Duration::from_millis(33));
         }

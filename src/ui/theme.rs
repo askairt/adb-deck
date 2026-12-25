@@ -589,6 +589,10 @@ pub fn draw_crt_overlay(ctx: &egui::Context, mode: CrtMode, time_secs: f64) {
     if mode == CrtMode::Off {
         return;
     }
+    let closing = ctx.input(|i| i.viewport().close_requested());
+    if closing {
+        return;
+    }
     let rect = ctx.screen_rect();
     if rect.width() < 2.0 || rect.height() < 2.0 {
         return;
@@ -608,35 +612,14 @@ pub fn draw_crt_overlay(ctx: &egui::Context, mode: CrtMode, time_secs: f64) {
     let sheen_alpha = (10.0 + flicker * 0.5).clamp(4.0, 20.0) as u8;
     painter.rect_filled(rect, 0.0, Color32::from_rgba_unmultiplied(18, 48, 36, sheen_alpha));
 
-    // Horizontal scanlines (batched into one Mesh for blazing speed)
-    let mut scan = egui::Mesh::default();
-    let scan_alpha = if mode == CrtMode::Animated {
-        (36.0 + flicker).clamp(24.0, 48.0) as u8
-    } else {
-        36
-    };
-    let scan_col = Color32::from_rgba_unmultiplied(0, 0, 0, scan_alpha);
-    let step = 3.0_f32;
-    let mut y = rect.top();
-    while y < rect.bottom() {
-        let y2 = (y + 1.0).min(rect.bottom());
-        let base = scan.vertices.len() as u32;
-        scan.colored_vertex(Pos2::new(rect.left(), y), scan_col);
-        scan.colored_vertex(Pos2::new(rect.right(), y), scan_col);
-        scan.colored_vertex(Pos2::new(rect.right(), y2), scan_col);
-        scan.colored_vertex(Pos2::new(rect.left(), y2), scan_col);
-        scan.add_triangle(base, base + 1, base + 2);
-        scan.add_triangle(base, base + 2, base + 3);
-        y += step;
+    // Cache horizontal scanlines & edge vignette by window dimensions so Animated mode
+    // doesn't re-allocate hundreds of vertices every frame.
+    let size_key = (rect.width().round() as i32, rect.height().round() as i32);
+    thread_local! {
+        static CRT_CACHE: std::cell::RefCell<Option<((i32, i32), egui::Mesh, egui::Mesh)>> =
+            const { std::cell::RefCell::new(None) };
     }
-    painter.add(egui::Shape::mesh(scan));
 
-    // Edge vignette (4 smooth gradient strips)
-    let vig_dark = Color32::from_rgba_unmultiplied(0, 0, 0, 88);
-    let vig_clear = Color32::TRANSPARENT;
-    let edge_y = (rect.height() * 0.14).clamp(24.0, 120.0);
-    let edge_x = (rect.width() * 0.10).clamp(24.0, 120.0);
-    let mut vig = egui::Mesh::default();
     let push_quad = |m: &mut egui::Mesh, p0: Pos2, c0: Color32, p1: Pos2, c1: Color32, p2: Pos2, c2: Color32, p3: Pos2, c3: Color32| {
         let b = m.vertices.len() as u32;
         m.colored_vertex(p0, c0);
@@ -646,78 +629,116 @@ pub fn draw_crt_overlay(ctx: &egui::Context, mode: CrtMode, time_secs: f64) {
         m.add_triangle(b, b + 1, b + 2);
         m.add_triangle(b, b + 2, b + 3);
     };
-    // Top
-    push_quad(
-        &mut vig,
-        rect.left_top(), vig_dark,
-        rect.right_top(), vig_dark,
-        Pos2::new(rect.right(), rect.top() + edge_y), vig_clear,
-        Pos2::new(rect.left(), rect.top() + edge_y), vig_clear,
-    );
-    // Bottom
-    push_quad(
-        &mut vig,
-        Pos2::new(rect.left(), rect.bottom() - edge_y), vig_clear,
-        Pos2::new(rect.right(), rect.bottom() - edge_y), vig_clear,
-        rect.right_bottom(), vig_dark,
-        rect.left_bottom(), vig_dark,
-    );
-    // Left
-    push_quad(
-        &mut vig,
-        rect.left_top(), vig_dark,
-        Pos2::new(rect.left() + edge_x, rect.top()), vig_clear,
-        Pos2::new(rect.left() + edge_x, rect.bottom()), vig_clear,
-        rect.left_bottom(), vig_dark,
-    );
-    // Right
-    push_quad(
-        &mut vig,
-        Pos2::new(rect.right() - edge_x, rect.top()), vig_clear,
-        rect.right_top(), vig_dark,
-        rect.right_bottom(), vig_dark,
-        Pos2::new(rect.right() - edge_x, rect.bottom()), vig_clear,
-    );
-    painter.add(egui::Shape::mesh(vig));
 
-    // Animated rolling CRT beam + subtle static flecks
+    let (scan_mesh, vig_mesh) = CRT_CACHE.with(|cell| {
+        let mut guard = cell.borrow_mut();
+        if let Some((k, ref s, ref v)) = *guard {
+            if k == size_key {
+                return (s.clone(), v.clone());
+            }
+        }
+        let mut scan = egui::Mesh::default();
+        let scan_col = Color32::from_rgba_unmultiplied(0, 0, 0, 36);
+        let step = 3.0_f32;
+        let mut y = rect.top();
+        while y < rect.bottom() {
+            let y2 = (y + 1.0).min(rect.bottom());
+            push_quad(
+                &mut scan,
+                Pos2::new(rect.left(), y), scan_col,
+                Pos2::new(rect.right(), y), scan_col,
+                Pos2::new(rect.right(), y2), scan_col,
+                Pos2::new(rect.left(), y2), scan_col,
+            );
+            y += step;
+        }
+
+        let vig_dark = Color32::from_rgba_unmultiplied(0, 0, 0, 88);
+        let vig_clear = Color32::TRANSPARENT;
+        let edge_y = (rect.height() * 0.14).clamp(24.0, 120.0);
+        let edge_x = (rect.width() * 0.10).clamp(24.0, 120.0);
+        let mut vig = egui::Mesh::default();
+        push_quad(
+            &mut vig,
+            rect.left_top(), vig_dark,
+            rect.right_top(), vig_dark,
+            Pos2::new(rect.right(), rect.top() + edge_y), vig_clear,
+            Pos2::new(rect.left(), rect.top() + edge_y), vig_clear,
+        );
+        push_quad(
+            &mut vig,
+            Pos2::new(rect.left(), rect.bottom() - edge_y), vig_clear,
+            Pos2::new(rect.right(), rect.bottom() - edge_y), vig_clear,
+            rect.right_bottom(), vig_dark,
+            rect.left_bottom(), vig_dark,
+        );
+        push_quad(
+            &mut vig,
+            rect.left_top(), vig_dark,
+            Pos2::new(rect.left() + edge_x, rect.top()), vig_clear,
+            Pos2::new(rect.left() + edge_x, rect.bottom()), vig_clear,
+            rect.left_bottom(), vig_dark,
+        );
+        push_quad(
+            &mut vig,
+            Pos2::new(rect.right() - edge_x, rect.top()), vig_clear,
+            rect.right_top(), vig_dark,
+            rect.right_bottom(), vig_dark,
+            Pos2::new(rect.right() - edge_x, rect.bottom()), vig_clear,
+        );
+
+        *guard = Some((size_key, scan.clone(), vig.clone()));
+        (scan, vig)
+    });
+
+    painter.add(egui::Shape::mesh(scan_mesh));
+    painter.add(egui::Shape::mesh(vig_mesh));
+
+    // Animated rolling CRT beam (compact, soft, crisp hairline) + subtle static flecks
     if mode == CrtMode::Animated {
-        let beam_h = (rect.height() * 0.14).clamp(40.0, 140.0);
-        let cycle = ((time_secs * 0.22) % 1.0) as f32;
+        let vig_clear = Color32::TRANSPARENT;
+        let beam_h = (rect.height() * 0.045).clamp(18.0, 38.0);
+        let cycle = ((time_secs * 0.16) % 1.0) as f32;
         let by = rect.top() - beam_h + cycle * (rect.height() + beam_h * 2.0);
-        let beam_mid = Color32::from_rgba_unmultiplied(120, 255, 210, 18);
+        let mid_y = by + beam_h * 0.5;
+        let beam_mid = Color32::from_rgba_unmultiplied(150, 245, 220, 10);
         let mut bm = egui::Mesh::default();
         push_quad(
             &mut bm,
             Pos2::new(rect.left(), by), vig_clear,
             Pos2::new(rect.right(), by), vig_clear,
-            Pos2::new(rect.right(), by + beam_h * 0.5), beam_mid,
-            Pos2::new(rect.left(), by + beam_h * 0.5), beam_mid,
+            Pos2::new(rect.right(), mid_y), beam_mid,
+            Pos2::new(rect.left(), mid_y), beam_mid,
         );
         push_quad(
             &mut bm,
-            Pos2::new(rect.left(), by + beam_h * 0.5), beam_mid,
-            Pos2::new(rect.right(), by + beam_h * 0.5), beam_mid,
+            Pos2::new(rect.left(), mid_y), beam_mid,
+            Pos2::new(rect.right(), mid_y), beam_mid,
             Pos2::new(rect.right(), by + beam_h), vig_clear,
             Pos2::new(rect.left(), by + beam_h), vig_clear,
         );
         painter.add(egui::Shape::mesh(bm));
+        // Crisp 1px soft center scanline highlight
+        painter.line_segment(
+            [Pos2::new(rect.left(), mid_y), Pos2::new(rect.right(), mid_y)],
+            Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(185, 255, 235, 16)),
+        );
 
-        // Deterministic sparse phosphor snow specks
+        // Deterministic sparse phosphor snow specks (subtle & crisp)
         let frame_seed = (time_secs * 24.0) as u64;
         let mut h = frame_seed.wrapping_mul(0x9E37_79B9_7F4A_7C15);
-        for _ in 0..32 {
+        for _ in 0..18 {
             h = h.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
             let rx = ((h >> 16) & 0xFFFF) as f32 / 65535.0;
             h = h.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
             let ry = ((h >> 16) & 0xFFFF) as f32 / 65535.0;
             let px = rect.left() + rx * rect.width();
             let py = rect.top() + ry * rect.height();
-            let w = 2.0 + ((h & 7) as f32);
+            let w = 1.5 + ((h & 3) as f32);
             painter.rect_filled(
-                Rect::from_min_size(Pos2::new(px, py), egui::vec2(w, 1.5)),
+                Rect::from_min_size(Pos2::new(px, py), egui::vec2(w, 1.0)),
                 0.0,
-                Color32::from_rgba_unmultiplied(210, 255, 240, 22),
+                Color32::from_rgba_unmultiplied(210, 255, 240, 14),
             );
         }
 

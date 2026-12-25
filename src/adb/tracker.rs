@@ -328,9 +328,10 @@ impl DeviceTracker {
                 let _ = s.shutdown(Shutdown::Both);
             }
         }
-        if let Some(h) = self.handle.take() {
-            let _ = h.join();
-        }
+        // Detach instead of blocking the UI thread in h.join(): on Windows,
+        // connect_timeout / start_adb_server / Winsock recv can stall shutdown
+        // long enough to trigger Application Hang (Event ID 1002).
+        let _ = self.handle.take();
     }
 }
 

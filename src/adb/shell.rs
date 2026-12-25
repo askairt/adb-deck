@@ -189,9 +189,8 @@ impl ShellSession {
         if let Ok(s) = self.writer.lock() {
             let _ = s.shutdown(Shutdown::Both);
         }
-        if let Some(h) = self.reader_handle.take() {
-            let _ = h.join();
-        }
+        // Detach reader thread so window/tab close never hangs the UI thread.
+        let _ = self.reader_handle.take();
     }
 }
 
