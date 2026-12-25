@@ -2,10 +2,51 @@ use directories::ProjectDirs;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 pub enum ThemeMode {
     Dark,
     Light,
+    PipBoyGreen,
+    PipBoyAmber,
+    PipBoyCyan,
+    PipBoyWhite,
+}
+
+impl ThemeMode {
+    pub const ALL: [Self; 6] = [
+        Self::Dark,
+        Self::Light,
+        Self::PipBoyGreen,
+        Self::PipBoyAmber,
+        Self::PipBoyCyan,
+        Self::PipBoyWhite,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Dark => "Dark Slate",
+            Self::Light => "Light",
+            Self::PipBoyGreen => "Pip-Boy Green",
+            Self::PipBoyAmber => "Pip-Boy Amber",
+            Self::PipBoyCyan => "Pip-Boy Vault Blue",
+            Self::PipBoyWhite => "Pip-Boy White",
+        }
+    }
+
+    pub fn is_dark(self) -> bool {
+        !matches!(self, Self::Light)
+    }
+
+    pub fn next(self) -> Self {
+        match self {
+            Self::Dark => Self::Light,
+            Self::Light => Self::PipBoyGreen,
+            Self::PipBoyGreen => Self::PipBoyAmber,
+            Self::PipBoyAmber => Self::PipBoyCyan,
+            Self::PipBoyCyan => Self::PipBoyWhite,
+            Self::PipBoyWhite => Self::Dark,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]

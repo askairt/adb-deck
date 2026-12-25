@@ -125,6 +125,7 @@ pub struct AdbDeckApp {
     pending_copy_move: Option<(String, bool)>,
     pending_copy_move_dest: String,
     was_active_transfer: bool,
+    shutting_down: bool,
 }
 
 impl AdbDeckApp {
@@ -196,6 +197,7 @@ impl AdbDeckApp {
             pending_copy_move: None,
             pending_copy_move_dest: String::new(),
             was_active_transfer: false,
+            shutting_down: false,
         }
     }
 
@@ -212,7 +214,7 @@ impl AdbDeckApp {
     }
 
     fn dark_mode(&self) -> bool {
-        self.config.theme == ThemeMode::Dark
+        self.config.theme.is_dark()
     }
 
     fn active_device_online(&self) -> bool {
@@ -1714,7 +1716,7 @@ impl AdbDeckApp {
 
 impl eframe::App for AdbDeckApp {
     fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
-        theme::Palette::for_mode(self.dark_mode())
+        theme::Palette::for_theme(self.config.theme)
             .bg_canvas
             .to_normalized_gamma_f32()
     }
@@ -1727,18 +1729,29 @@ impl eframe::App for AdbDeckApp {
     }
 
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        if self.shutting_down {
+            return;
+        }
+        let closing = ctx.input(|i| i.viewport().close_requested());
+        if closing {
+            self.shutting_down = true;
+            // Hide immediately so close feels instantaneous while OpenGL/WGL drains silently.
+            ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
+            self.config.save();
+            return;
+        }
+
         let dirty = self.poll_events();
         self.handle_drag_drop(ctx);
 
-        let closing = ctx.input(|i| i.viewport().close_requested());
         let snap = self.engine.snapshot();
-        if !closing && (dirty || self.engine.has_activity() || self.terminal.is_connected()) {
+        if dirty || self.engine.has_activity() || self.terminal.is_connected() {
             // Keep smooth ~30 Hz updates during active streaming/terminal; sleep when idle (~0% CPU).
             ctx.request_repaint_after(Duration::from_millis(33));
         }
 
         let dark = self.dark_mode();
-        let pal = theme::Palette::for_mode(dark);
+        let pal = theme::Palette::for_theme(self.config.theme);
 
         // Top toolbar — compact, grouped, zero-overlap at any window width
         egui::TopBottomPanel::top("top_toolbar")
@@ -1856,6 +1869,18 @@ impl eframe::App for AdbDeckApp {
                             let _ = ui.checkbox(&mut self.preview.open, "Quick Preview Panel");
                             ui.checkbox(&mut self.config.show_hidden, "Show Hidden Files");
                             ui.separator();
+                            ui.label(RichText::new("Theme").small().weak());
+                            for tmode in ThemeMode::ALL {
+                                if ui
+                                    .selectable_label(self.config.theme == tmode, tmode.label())
+                                    .clicked()
+                                {
+                                    self.config.theme = tmode;
+                                    theme::apply_theme_and_style(ctx, &self.config.theme, self.config.ui_scale);
+                                    self.config.save();
+                                }
+                            }
+                            ui.separator();
                             ui.label(RichText::new("CRT Filter").small().weak());
                             for mode in [
                                 crate::config::CrtMode::Off,
@@ -1938,16 +1963,18 @@ impl eframe::App for AdbDeckApp {
                             self.settings_dlg.open = true;
                         }
                         let (t_icon, t_tip) = if dark {
-                            (theme::ToolbarIcon::ThemeSun, "Switch to Light Mode")
+                            (
+                                theme::ToolbarIcon::ThemeSun,
+                                format!("Theme: {} (click to cycle)", self.config.theme.label()),
+                            )
                         } else {
-                            (theme::ToolbarIcon::ThemeMoon, "Switch to Dark Mode")
+                            (
+                                theme::ToolbarIcon::ThemeMoon,
+                                format!("Theme: {} (click to cycle)", self.config.theme.label()),
+                            )
                         };
-                        if theme::icon_button(ui, t_icon, t_tip, false, pal, None).clicked() {
-                            self.config.theme = if dark {
-                                ThemeMode::Light
-                            } else {
-                                ThemeMode::Dark
-                            };
+                        if theme::icon_button(ui, t_icon, &t_tip, false, pal, None).clicked() {
+                            self.config.theme = self.config.theme.next();
                             theme::apply_theme_and_style(ctx, &self.config.theme, self.config.ui_scale);
                             self.config.save();
                         }
@@ -2324,7 +2351,7 @@ impl eframe::App for AdbDeckApp {
 
         self.render_modals(ctx, &snap);
         let t = ctx.input(|i| i.time);
-        theme::draw_crt_overlay(ctx, self.config.crt_mode, t);
+        theme::draw_crt_overlay(ctx, self.config.crt_mode, self.config.theme, t);
     }
 }
 

@@ -489,10 +489,11 @@ pub fn render_settings_dialog(ctx: &egui::Context, dlg: &mut SettingsDialog) -> 
 
                 ui.label("Theme:");
                 egui::ComboBox::from_id_salt("set_theme")
-                    .selected_text(format!("{:?}", dlg.draft.theme))
+                    .selected_text(dlg.draft.theme.label())
                     .show_ui(ui, |ui| {
-                        ui.selectable_value(&mut dlg.draft.theme, ThemeMode::Dark, "Dark");
-                        ui.selectable_value(&mut dlg.draft.theme, ThemeMode::Light, "Light");
+                        for mode in ThemeMode::ALL {
+                            ui.selectable_value(&mut dlg.draft.theme, mode, mode.label());
+                        }
                     });
                 ui.end_row();
 

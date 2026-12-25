@@ -2,6 +2,23 @@
 
 All notable releases for **AdbDeck** follow the [`YYMMDD-HHMM` UTC versioning format](https://github.com/askairt/cineratv) (`vYYMMDD-HHMM` git tags).
 
+## [261225-1326] - 2026-12-25
+
+### Added
+- **Fallout Pip-Boy Themes**: Added 4 phosphor CRT-inspired themes alongside `Dark Slate` and `Light`:
+  - **Pip-Boy Green** (classic Vault green phosphor)
+  - **Pip-Boy Amber** (Mojave / New Vegas amber phosphor)
+  - **Pip-Boy Vault Blue** (cool cyan phosphor)
+  - **Pip-Boy White** (monochrome phosphor)
+  - CRT filter sheen, rolling beam, and center hairline automatically match the active Pip-Boy theme. Select from **View**, **Settings**, or cycle with the top-bar theme icon button.
+
+### Changed
+- **Instant Close & No Startup Resize Flash**: Hid the window immediately on `close_requested()` (`ViewportCommand::Visible(false)`) while background teardown finishes, removed `eframe::persistence` (`app.ron`), added `clear_color()` matching the active theme canvas, and shrunk the release binary to `~5.96 MB`.
+- **Refined CRT Filter**: Cached scanline/vignette meshes across frames, softened and trimmed the animated refresh beam to a sleek `18–38px` band with a crisp `1px` center hairline, and reduced static specks.
+
+### Fixed
+- **Exit Hang (`Application Hang` Event ID 1002)**: Detached `DeviceTracker` and `ShellSession` reader threads after signaling `stop` + socket `shutdown(Shutdown::Both)` so closing never blocks the UI thread.
+
 ## [261225-1239] - 2026-12-25
 
 ### Fixed

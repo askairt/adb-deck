@@ -27,6 +27,101 @@ pub struct Palette {
 }
 
 impl Palette {
+    pub fn for_theme(mode: ThemeMode) -> Self {
+        match mode {
+            ThemeMode::Dark => Self::for_mode(true),
+            ThemeMode::Light => Self::for_mode(false),
+            ThemeMode::PipBoyGreen => Self {
+                dark: true,
+                bg_canvas: Color32::from_rgb(5, 13, 7),
+                bg_panel: Color32::from_rgb(7, 19, 10),
+                bg_card: Color32::from_rgb(9, 24, 13),
+                bg_elevated: Color32::from_rgb(13, 33, 18),
+                bg_hover: Color32::from_rgb(18, 48, 25),
+                bg_selected: Color32::from_rgb(20, 66, 33),
+                bg_stripe: Color32::from_rgb(11, 28, 15),
+                border: Color32::from_rgb(24, 72, 36),
+                border_strong: Color32::from_rgb(38, 118, 58),
+                text_primary: Color32::from_rgb(154, 255, 178),
+                text_secondary: Color32::from_rgb(96, 224, 128),
+                text_muted: Color32::from_rgb(58, 152, 82),
+                accent: Color32::from_rgb(34, 255, 118),
+                accent_soft: Color32::from_rgb(16, 58, 30),
+                success: Color32::from_rgb(74, 255, 138),
+                warning: Color32::from_rgb(255, 196, 61),
+                warning_soft: Color32::from_rgb(52, 40, 12),
+                danger: Color32::from_rgb(255, 102, 102),
+                terminal_bg: Color32::from_rgb(4, 11, 6),
+            },
+            ThemeMode::PipBoyAmber => Self {
+                dark: true,
+                bg_canvas: Color32::from_rgb(14, 9, 4),
+                bg_panel: Color32::from_rgb(20, 13, 5),
+                bg_card: Color32::from_rgb(25, 16, 7),
+                bg_elevated: Color32::from_rgb(34, 22, 9),
+                bg_hover: Color32::from_rgb(48, 31, 12),
+                bg_selected: Color32::from_rgb(66, 42, 14),
+                bg_stripe: Color32::from_rgb(29, 19, 8),
+                border: Color32::from_rgb(80, 52, 18),
+                border_strong: Color32::from_rgb(128, 84, 26),
+                text_primary: Color32::from_rgb(255, 206, 122),
+                text_secondary: Color32::from_rgb(245, 170, 62),
+                text_muted: Color32::from_rgb(172, 114, 38),
+                accent: Color32::from_rgb(255, 180, 48),
+                accent_soft: Color32::from_rgb(62, 40, 12),
+                success: Color32::from_rgb(190, 235, 92),
+                warning: Color32::from_rgb(255, 214, 82),
+                warning_soft: Color32::from_rgb(64, 48, 12),
+                danger: Color32::from_rgb(255, 104, 82),
+                terminal_bg: Color32::from_rgb(11, 7, 3),
+            },
+            ThemeMode::PipBoyCyan => Self {
+                dark: true,
+                bg_canvas: Color32::from_rgb(4, 11, 16),
+                bg_panel: Color32::from_rgb(6, 17, 24),
+                bg_card: Color32::from_rgb(8, 22, 31),
+                bg_elevated: Color32::from_rgb(12, 30, 42),
+                bg_hover: Color32::from_rgb(17, 44, 62),
+                bg_selected: Color32::from_rgb(18, 60, 86),
+                bg_stripe: Color32::from_rgb(10, 26, 36),
+                border: Color32::from_rgb(24, 68, 92),
+                border_strong: Color32::from_rgb(42, 112, 148),
+                text_primary: Color32::from_rgb(168, 238, 255),
+                text_secondary: Color32::from_rgb(98, 208, 242),
+                text_muted: Color32::from_rgb(60, 142, 172),
+                accent: Color32::from_rgb(68, 226, 255),
+                accent_soft: Color32::from_rgb(14, 52, 72),
+                success: Color32::from_rgb(80, 245, 185),
+                warning: Color32::from_rgb(255, 198, 72),
+                warning_soft: Color32::from_rgb(56, 42, 14),
+                danger: Color32::from_rgb(255, 108, 108),
+                terminal_bg: Color32::from_rgb(3, 9, 14),
+            },
+            ThemeMode::PipBoyWhite => Self {
+                dark: true,
+                bg_canvas: Color32::from_rgb(10, 12, 11),
+                bg_panel: Color32::from_rgb(15, 18, 16),
+                bg_card: Color32::from_rgb(19, 23, 21),
+                bg_elevated: Color32::from_rgb(27, 32, 29),
+                bg_hover: Color32::from_rgb(38, 45, 41),
+                bg_selected: Color32::from_rgb(52, 62, 56),
+                bg_stripe: Color32::from_rgb(22, 27, 24),
+                border: Color32::from_rgb(52, 62, 56),
+                border_strong: Color32::from_rgb(92, 108, 98),
+                text_primary: Color32::from_rgb(234, 244, 238),
+                text_secondary: Color32::from_rgb(186, 204, 192),
+                text_muted: Color32::from_rgb(122, 138, 128),
+                accent: Color32::from_rgb(218, 245, 228),
+                accent_soft: Color32::from_rgb(42, 54, 46),
+                success: Color32::from_rgb(168, 240, 192),
+                warning: Color32::from_rgb(250, 210, 122),
+                warning_soft: Color32::from_rgb(52, 42, 18),
+                danger: Color32::from_rgb(255, 124, 124),
+                terminal_bg: Color32::from_rgb(8, 10, 9),
+            },
+        }
+    }
+
     pub fn for_mode(dark: bool) -> Self {
         if dark {
             // Spacedrive / ForkLift inspired layered cool slate
@@ -199,8 +294,14 @@ fn build_visuals(pal: Palette) -> Visuals {
 
 pub fn apply_theme_and_style(ctx: &egui::Context, mode: &ThemeMode, ui_scale: f32) {
     let scale = ui_scale.clamp(0.85, 1.40);
-    ctx.set_visuals_of(egui::Theme::Dark, build_visuals(Palette::for_mode(true)));
-    ctx.set_visuals_of(egui::Theme::Light, build_visuals(Palette::for_mode(false)));
+    let active_pal = Palette::for_theme(*mode);
+    if mode.is_dark() {
+        ctx.set_visuals_of(egui::Theme::Dark, build_visuals(active_pal));
+        ctx.set_visuals_of(egui::Theme::Light, build_visuals(Palette::for_mode(false)));
+    } else {
+        ctx.set_visuals_of(egui::Theme::Dark, build_visuals(Palette::for_mode(true)));
+        ctx.set_visuals_of(egui::Theme::Light, build_visuals(active_pal));
+    }
 
     let apply_style = |style: &mut egui::Style| {
         style.text_styles.insert(
@@ -241,8 +342,8 @@ pub fn apply_theme_and_style(ctx: &egui::Context, mode: &ThemeMode, ui_scale: f3
     ctx.style_mut_of(egui::Theme::Light, apply_style);
 
     match mode {
-        ThemeMode::Dark => ctx.set_theme(egui::ThemePreference::Dark),
         ThemeMode::Light => ctx.set_theme(egui::ThemePreference::Light),
+        _ => ctx.set_theme(egui::ThemePreference::Dark),
     }
 }
 
@@ -585,7 +686,7 @@ pub fn icon_menu_button<R>(
 }
 
 /// Non-interactive CRT screen filter overlay (Static or Animated). Zero CPU cost when Off/Static.
-pub fn draw_crt_overlay(ctx: &egui::Context, mode: CrtMode, time_secs: f64) {
+pub fn draw_crt_overlay(ctx: &egui::Context, mode: CrtMode, theme: ThemeMode, time_secs: f64) {
     if mode == CrtMode::Off {
         return;
     }
@@ -602,6 +703,15 @@ pub fn draw_crt_overlay(ctx: &egui::Context, mode: CrtMode, time_secs: f64) {
         egui::Id::new("crt_filter_overlay"),
     ));
 
+    // Match phosphor tint & animated refresh beam color to the active theme
+    let (sheen_rgb, beam_rgb, line_rgb) = match theme {
+        ThemeMode::PipBoyGreen => ((18, 72, 32), (80, 255, 140), (140, 255, 175)),
+        ThemeMode::PipBoyAmber => ((72, 44, 10), (255, 185, 64), (255, 220, 140)),
+        ThemeMode::PipBoyCyan => ((14, 54, 76), (80, 228, 255), (165, 242, 255)),
+        ThemeMode::PipBoyWhite => ((34, 40, 36), (225, 240, 232), (242, 250, 246)),
+        _ => ((18, 48, 36), (150, 245, 220), (185, 255, 235)),
+    };
+
     // Subtle phosphor tint
     let flicker = if mode == CrtMode::Animated {
         let f = ((time_secs * 23.0).sin() * (time_secs * 7.3).sin()) as f32;
@@ -610,7 +720,11 @@ pub fn draw_crt_overlay(ctx: &egui::Context, mode: CrtMode, time_secs: f64) {
         0.0
     };
     let sheen_alpha = (10.0 + flicker * 0.5).clamp(4.0, 20.0) as u8;
-    painter.rect_filled(rect, 0.0, Color32::from_rgba_unmultiplied(18, 48, 36, sheen_alpha));
+    painter.rect_filled(
+        rect,
+        0.0,
+        Color32::from_rgba_unmultiplied(sheen_rgb.0, sheen_rgb.1, sheen_rgb.2, sheen_alpha),
+    );
 
     // Cache horizontal scanlines & edge vignette by window dimensions so Animated mode
     // doesn't re-allocate hundreds of vertices every frame.
@@ -701,7 +815,7 @@ pub fn draw_crt_overlay(ctx: &egui::Context, mode: CrtMode, time_secs: f64) {
         let cycle = ((time_secs * 0.16) % 1.0) as f32;
         let by = rect.top() - beam_h + cycle * (rect.height() + beam_h * 2.0);
         let mid_y = by + beam_h * 0.5;
-        let beam_mid = Color32::from_rgba_unmultiplied(150, 245, 220, 10);
+        let beam_mid = Color32::from_rgba_unmultiplied(beam_rgb.0, beam_rgb.1, beam_rgb.2, 10);
         let mut bm = egui::Mesh::default();
         push_quad(
             &mut bm,
@@ -721,7 +835,10 @@ pub fn draw_crt_overlay(ctx: &egui::Context, mode: CrtMode, time_secs: f64) {
         // Crisp 1px soft center scanline highlight
         painter.line_segment(
             [Pos2::new(rect.left(), mid_y), Pos2::new(rect.right(), mid_y)],
-            Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(185, 255, 235, 16)),
+            Stroke::new(
+                1.0_f32,
+                Color32::from_rgba_unmultiplied(line_rgb.0, line_rgb.1, line_rgb.2, 16),
+            ),
         );
 
         // Deterministic sparse phosphor snow specks (subtle & crisp)
