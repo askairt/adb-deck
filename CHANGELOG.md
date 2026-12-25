@@ -2,6 +2,16 @@
 
 All notable releases for **AdbDeck** follow the [`YYMMDD-HHMM` UTC versioning format](https://github.com/askairt/cineratv) (`vYYMMDD-HHMM` git tags).
 
+## [261225-1239] - 2026-12-25
+
+### Fixed
+- **Left-Panel Column Resizing (`egui_extras` ID Collision)**: Scoped left and right dual panes with unique `id_salt`s (`adbdeck_pane_left` / `adbdeck_pane_right` + `ui.push_id` per table) so `resize_column(i)` handles never collide between `PC Local` and `Android Device`.
+- **Bounded Table Columns**: Removed the outer horizontal `ScrollArea` and bounded every column with `.range(min..=max).clip(true)` so dragging `Name | Size | Modified` never overflows or hides columns.
+- **Header & Disk Bar Alignment**: Moved `PC Local` drive pills onto a matching pill row so both table headers align on the same horizontal baseline, populated `PC Local` disk usage on startup, and widened `Owner` so UIDs render without truncation.
+
+### Changed
+- **Vector Menu Icons**: Replaced missing-glyph `▾` buttons with custom SVG-style vector **Eye** (`View`) and **Wrench** (`Tools`) icons plus crisp vector down-chevrons, and improved unchecked checkbox border contrast.
+
 ## [261225-1228] - 2026-12-25
 
 ### Fixed
