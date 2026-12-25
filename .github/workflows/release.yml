@@ -1,0 +1,140 @@
+name: Windows Release CI
+
+on:
+  workflow_dispatch:
+    inputs:
+      custom_version:
+        description: "Release version in YYMMDD-HHMM form (optional; generated from the current UTC minute if empty)"
+        required: false
+        default: ""
+        type: string
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build & publish Windows release
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Determine version
+        id: version
+        shell: bash
+        env:
+          INPUT_VERSION: ${{ github.event.inputs.custom_version }}
+          REF_NAME: ${{ github.ref_name }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: bash ./scripts/release-version.sh
+
+      - name: Verify changelog entry
+        if: github.event_name != 'workflow_dispatch'
+        shell: bash
+        env:
+          VERSION_NAME: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          if ! grep -Fq "## [${VERSION_NAME}]" CHANGELOG.md; then
+            echo "::error::CHANGELOG.md has no '## [${VERSION_NAME}]' section; add release notes before pushing tag v${VERSION_NAME}" >&2
+            exit 1
+          fi
+
+      - name: Set up Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-cargo-release-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-release-
+
+      - name: Unit tests
+        run: cargo test
+
+      - name: Build release executable
+        run: cargo build --release
+
+      - name: Prepare release assets and notes
+        shell: bash
+        env:
+          VERSION_NAME: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          EXE_SRC="target/release/adb-deck.exe"
+          if [ ! -f "$EXE_SRC" ]; then
+            echo "::error::Release executable not found at $EXE_SRC" >&2
+            exit 1
+          fi
+
+          EXE_ASSET="AdbDeck-v${VERSION_NAME}-windows-x64.exe"
+          ZIP_ASSET="AdbDeck-v${VERSION_NAME}-windows-x64.zip"
+
+          cp "$EXE_SRC" "$EXE_ASSET"
+          rm -rf pkg && mkdir -p pkg
+          cp "$EXE_SRC" pkg/adb-deck.exe
+          cp README.md CHANGELOG.md pkg/
+          7z a -tzip "$ZIP_ASSET" ./pkg/* > /dev/null
+          rm -rf pkg
+
+          sha256sum "$EXE_ASSET" "$ZIP_ASSET" > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+
+          awk -v ver="$VERSION_NAME" '
+            $0 ~ ("^## \\[" ver "\\]") {flag=1; next}
+            flag && /^## \[/ {exit}
+            flag {print}
+          ' CHANGELOG.md > release-notes.md
+
+          if [ -s release-notes.md ]; then
+            {
+              printf '\n## Release assets\n\n'
+              printf -- '- `%s`: Portable single-file Windows x64 executable\n' "$EXE_ASSET"
+              printf -- '- `%s`: Zip archive with executable, README.md, and CHANGELOG.md\n' "$ZIP_ASSET"
+              printf -- '- `SHA256SUMS.txt`: SHA-256 checksums for all assets\n\n'
+              printf 'Verify downloads with `sha256sum -c SHA256SUMS.txt` (or PowerShell `Get-FileHash`).\n'
+            } >> release-notes.md
+          else
+            : > release-notes.md
+          fi
+          ls -lh "$EXE_ASSET" "$ZIP_ASSET" SHA256SUMS.txt release-notes.md
+
+      - name: Publish GitHub release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          VERSION_NAME: ${{ steps.version.outputs.version }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          set -euxo pipefail
+          TARGET_ARGS=()
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            TARGET_ARGS=(--target "$GITHUB_SHA")
+          fi
+          ASSETS=(
+            "AdbDeck-v${VERSION_NAME}-windows-x64.exe#AdbDeck Portable EXE (Windows x64)"
+            "AdbDeck-v${VERSION_NAME}-windows-x64.zip#AdbDeck Portable ZIP (Windows x64)"
+            "SHA256SUMS.txt#SHA-256 checksums"
+          )
+          if [ -s release-notes.md ]; then
+            gh release create "$TAG" "${ASSETS[@]}" \
+              --title "AdbDeck $TAG" --notes-file release-notes.md "${TARGET_ARGS[@]}"
+          elif [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            gh release create "$TAG" "${ASSETS[@]}" \
+              --title "AdbDeck $TAG" --generate-notes "${TARGET_ARGS[@]}"
+          else
+            echo "::error::Release notes for $TAG are missing; add a '## [$VERSION_NAME]' section to CHANGELOG.md" >&2
+            exit 1
+          fi

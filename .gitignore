@@ -1,0 +1,7 @@
+/target/
+*.log
+*.tmp
+*.bak
+_patch*.py
+Thumbs.db
+.DS_Store
