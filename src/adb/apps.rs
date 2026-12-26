@@ -146,6 +146,21 @@ pub fn local_disk_space(path: &std::path::Path) -> DiskSpace {
             };
         }
     }
+    #[cfg(not(windows))]
+    {
+        if let Ok(out) = std::process::Command::new("df")
+            .arg("-k")
+            .arg(path)
+            .output()
+        {
+            if out.status.success() {
+                let s = String::from_utf8_lossy(&out.stdout);
+                if let Some(ds) = parse_df_k(&s) {
+                    return ds;
+                }
+            }
+        }
+    }
     let _ = path;
     DiskSpace::default()
 }

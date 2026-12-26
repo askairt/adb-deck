@@ -56,9 +56,17 @@ pub struct LocalPane {
 impl LocalPane {
     pub fn new(start: &str) -> Self {
         let p = PathBuf::from(start);
-        let path = if p.is_dir() { p } else { PathBuf::from("C:\\") };
+        let default_root = if cfg!(windows) {
+            PathBuf::from("C:\\")
+        } else {
+            std::env::var_os("HOME")
+                .map(PathBuf::from)
+                .filter(|d| d.is_dir())
+                .unwrap_or_else(|| PathBuf::from("/"))
+        };
+        let path = if p.is_dir() { p } else { default_root };
         let path_input = path.to_string_lossy().to_string();
-        let drives = list_windows_drives();
+        let drives = list_local_roots();
         let tabs = vec![path_input.clone()];
         Self {
             path,
@@ -533,13 +541,37 @@ fn local_context_menu(
     act
 }
 
-fn list_windows_drives() -> Vec<PathBuf> {
+fn list_local_roots() -> Vec<PathBuf> {
     let mut out = Vec::new();
-    for letter in b'A'..=b'Z' {
-        let s = format!("{}:\\", letter as char);
-        let p = Path::new(&s);
-        if p.exists() {
-            out.push(p.to_path_buf());
+    #[cfg(windows)]
+    {
+        for letter in b'A'..=b'Z' {
+            let s = format!("{}:\\", letter as char);
+            let p = Path::new(&s);
+            if p.exists() {
+                out.push(p.to_path_buf());
+            }
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        out.push(PathBuf::from("/"));
+        if let Some(home) = std::env::var_os("HOME") {
+            let h = PathBuf::from(home);
+            if h.is_dir() {
+                out.push(h);
+            }
+        }
+        if let Ok(user) = std::env::var("USER") {
+            let media_dir = PathBuf::from("/run/media").join(user);
+            if let Ok(entries) = std::fs::read_dir(&media_dir) {
+                for entry in entries.flatten() {
+                    let p = entry.path();
+                    if p.is_dir() {
+                        out.push(p);
+                    }
+                }
+            }
         }
     }
     out

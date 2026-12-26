@@ -1,0 +1,23 @@
+pkgname=adb-deck
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Lightweight ADB File Manager GUI with chunked streaming progress, ANSI terminal, and root tools"
+arch=('x86_64')
+url="https://github.com/askairt/adb-deck"
+license=('MIT')
+depends=('glibc' 'libglvnd' 'libxkbcommon')
+optdepends=(
+    'android-tools: ADB server and CLI'
+    'scrcpy: Android screen mirroring launcher'
+)
+options=('!debug' '!strip')
+
+package() {
+    local root_dir="${startdir}/../.."
+    install -Dm755 "${root_dir}/target/release/adb-deck" "${pkgdir}/usr/bin/adb-deck"
+    install -Dm644 "${startdir}/adb-deck.desktop" "${pkgdir}/usr/share/applications/adb-deck.desktop"
+    install -Dm644 "${root_dir}/assets/icon.png" "${pkgdir}/usr/share/icons/hicolor/256x256/apps/adb-deck.png"
+    install -Dm644 "${root_dir}/assets/icon.png" "${pkgdir}/usr/share/pixmaps/adb-deck.png"
+    install -Dm644 "${root_dir}/README.md" "${pkgdir}/usr/share/doc/${pkgname}/README.md"
+    install -Dm644 "${root_dir}/CHANGELOG.md" "${pkgdir}/usr/share/doc/${pkgname}/CHANGELOG.md"
+}

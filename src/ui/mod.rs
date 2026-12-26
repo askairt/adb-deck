@@ -174,7 +174,7 @@ impl AdbDeckApp {
             batch_dlg: None,
             sync_dlg: None,
             search_dlg: None,
-            scrcpy_available: find_on_path("scrcpy.exe").is_some(),
+            scrcpy_available: find_on_path(if cfg!(windows) { "scrcpy.exe" } else { "scrcpy" }).is_some(),
             engine,
             terminal: TerminalPanel::new(term_max),
             logcat: LogcatPanel::new(log_max),
@@ -1258,9 +1258,10 @@ impl AdbDeckApp {
             self.status_toast = "No Android device connected".into();
             return;
         };
-        let Some(exe) = find_on_path("scrcpy.exe") else {
+        let scrcpy_bin = if cfg!(windows) { "scrcpy.exe" } else { "scrcpy" };
+        let Some(exe) = find_on_path(scrcpy_bin) else {
             self.scrcpy_available = false;
-            self.status_toast = "scrcpy.exe not found on PATH".into();
+            self.status_toast = format!("{scrcpy_bin} not found on PATH");
             return;
         };
         match std::process::Command::new(exe).args(["-s", &serial]).spawn() {

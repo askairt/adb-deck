@@ -5,7 +5,7 @@ edition = "2021"
 description = "Lightweight Windows ADB File Manager GUI with chunked streaming progress, ANSI terminal, and root tools"
 
 [dependencies]
-eframe = { version = "0.31", default-features = false, features = ["default_fonts", "glow"] }
+eframe = { version = "0.31", default-features = false, features = ["default_fonts", "glow", "x11", "wayland"] }
 egui = "0.31"
 egui_extras = { version = "0.31", default-features = false, features = ["default"] }
 crossbeam-channel = "0.5"

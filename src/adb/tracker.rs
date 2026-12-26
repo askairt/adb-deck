@@ -122,7 +122,7 @@ pub fn parse_devices_l(payload: &str) -> Vec<DeviceInfo> {
     out
 }
 
-/// Locate `adb.exe` on Windows using custom setting, PATH, and standard SDK paths.
+/// Locate `adb` (or `adb.exe` on Windows) using custom setting, PATH, and standard SDK paths.
 pub fn find_adb_executable(configured: &str) -> Option<PathBuf> {
     if !configured.trim().is_empty() {
         let p = PathBuf::from(configured.trim());
@@ -131,27 +131,48 @@ pub fn find_adb_executable(configured: &str) -> Option<PathBuf> {
         }
     }
 
+    let bin_name = if cfg!(windows) { "adb.exe" } else { "adb" };
+
     if let Ok(path_var) = std::env::var("PATH") {
         for dir in std::env::split_paths(&path_var) {
-            let candidate = dir.join("adb.exe");
+            let candidate = dir.join(bin_name);
             if candidate.is_file() {
                 return Some(candidate);
             }
         }
     }
 
-    let mut fallbacks = vec![
-        PathBuf::from(r"C:\Program Files\platform-tools\adb.exe"),
-        PathBuf::from(r"C:\platform-tools\adb.exe"),
-        PathBuf::from(r"C:\Android\platform-tools\adb.exe"),
-    ];
-    if let Ok(local_app) = std::env::var("LOCALAPPDATA") {
-        fallbacks.push(PathBuf::from(&local_app).join(r"Android\Sdk\platform-tools\adb.exe"));
-    }
+    #[cfg(windows)]
+    let mut fallbacks = {
+        let mut v = vec![
+            PathBuf::from(r"C:\Program Files\platform-tools\adb.exe"),
+            PathBuf::from(r"C:\platform-tools\adb.exe"),
+            PathBuf::from(r"C:\Android\platform-tools\adb.exe"),
+        ];
+        if let Ok(local_app) = std::env::var("LOCALAPPDATA") {
+            v.push(PathBuf::from(&local_app).join(r"Android\Sdk\platform-tools\adb.exe"));
+        }
+        v
+    };
+
+    #[cfg(not(windows))]
+    let mut fallbacks = {
+        let mut v = vec![
+            PathBuf::from("/usr/bin/adb"),
+            PathBuf::from("/usr/local/bin/adb"),
+            PathBuf::from("/opt/android-sdk/platform-tools/adb"),
+        ];
+        if let Ok(home) = std::env::var("HOME") {
+            v.push(PathBuf::from(&home).join("Android/Sdk/platform-tools/adb"));
+            v.push(PathBuf::from(&home).join(".local/bin/adb"));
+        }
+        v
+    };
+
     if let Ok(exe) = std::env::current_exe() {
         if let Some(dir) = exe.parent() {
-            fallbacks.insert(0, dir.join("adb.exe"));
-            fallbacks.insert(1, dir.join("platform-tools").join("adb.exe"));
+            fallbacks.insert(0, dir.join(bin_name));
+            fallbacks.insert(1, dir.join("platform-tools").join(bin_name));
         }
     }
     fallbacks.into_iter().find(|p| p.is_file())

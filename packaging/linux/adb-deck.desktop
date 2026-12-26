@@ -1,0 +1,10 @@
+[Desktop Entry]
+Name=AdbDeck
+Comment=Lightweight ADB File Manager GUI with chunked streaming progress, ANSI terminal, and root tools
+Exec=/usr/bin/adb-deck
+Icon=adb-deck
+Terminal=false
+Type=Application
+Categories=Utility;Development;FileTools;
+Keywords=adb;android;file;manager;terminal;root;
+StartupWMClass=adb-deck
