@@ -1,4 +1,5 @@
 use crate::adb::{format_bytes, format_duration};
+use crate::audio::PostAction;
 use crate::config::{AppConfig, ConflictPolicy};
 use crate::transfer::{QueueSnapshot, TransferEngine, TransferStatus};
 use egui::{Color32, Pos2, ProgressBar, Rect, RichText, Stroke, Vec2};
@@ -13,6 +14,7 @@ pub fn transfers_ui(
     use_v2_sync: bool,
     dark_mode: bool,
     config: &mut AppConfig,
+    post_action: &mut PostAction,
 ) {
     // Summary bar + controls
     ui.horizontal_wrapped(|ui| {
@@ -99,10 +101,28 @@ pub fn transfers_ui(
         });
     });
 
-    // Quick toggles: auto-verify + bandwidth limit
+    // Quick toggles: auto-scroll, auto-verify, audio FX, bandwidth limit, post-completion action
     ui.horizontal_wrapped(|ui| {
+        ui.checkbox(&mut config.auto_scroll_active_transfer, "Auto-scroll active")
+            .on_hover_text("Automatically scroll the queue table to the currently streaming file");
+        ui.separator();
         ui.checkbox(&mut config.auto_verify_sha256, "Auto-verify SHA-256")
             .on_hover_text("Compare local and remote SHA-256 after each transfer");
+        ui.separator();
+        ui.checkbox(&mut config.audio_fx_enabled, "Audio FX")
+            .on_hover_text("Play sound effects when opening folders and when copy/move/delete finishes");
+        ui.separator();
+        ui.label(RichText::new("When done:").small());
+        egui::ComboBox::from_id_salt("post_transfer_action")
+            .selected_text(post_action.label())
+            .width(105.0)
+            .show_ui(ui, |ui| {
+                for &opt in &PostAction::ALL {
+                    ui.selectable_value(post_action, opt, opt.label());
+                }
+            })
+            .response
+            .on_hover_text("Action to run automatically once copy, move, or delete finishes");
         ui.separator();
         ui.label(RichText::new("Bandwidth limit:").small());
         ui.add(
@@ -194,7 +214,15 @@ pub fn transfers_ui(
         return;
     }
 
-    TableBuilder::new(ui)
+    let active_row = if config.auto_scroll_active_transfer {
+        snap.items
+            .iter()
+            .position(|i| matches!(i.status, TransferStatus::Streaming))
+    } else {
+        None
+    };
+
+    let mut table = TableBuilder::new(ui)
         .id_salt("transfer_queue_table")
         .striped(true)
         .resizable(true)
@@ -204,7 +232,12 @@ pub fn transfers_ui(
         .column(Column::exact(120.0))
         .column(Column::exact(165.0))
         .column(Column::remainder().at_least(120.0))
-        .column(Column::exact(60.0))
+        .column(Column::exact(60.0));
+    if let Some(row_idx) = active_row {
+        table = table.scroll_to_row(row_idx, Some(egui::Align::Center));
+    }
+
+    table
         .header(26.0, |mut h| {
             for title in ["Dir", "Source", "Destination", "Progress", "Bytes", "Status", "Action"] {
                 h.col(|ui| {

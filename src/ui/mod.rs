@@ -47,6 +47,7 @@ use std::path::PathBuf;
 use std::thread;
 use std::time::{Duration, UNIX_EPOCH};
 use terminal::{LogcatPanel, TerminalPanel};
+use crate::audio::{execute_os_power_action, play_fx, PostAction, SoundFx};
 use transfers::transfers_ui;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -125,6 +126,8 @@ pub struct AdbDeckApp {
     pending_copy_move: Option<(String, bool)>,
     pending_copy_move_dest: String,
     was_active_transfer: bool,
+    post_action: PostAction,
+    pending_close_app: bool,
     shutting_down: bool,
 }
 
@@ -197,6 +200,8 @@ impl AdbDeckApp {
             pending_copy_move: None,
             pending_copy_move_dest: String::new(),
             was_active_transfer: false,
+            post_action: PostAction::None,
+            pending_close_app: false,
             shutting_down: false,
         }
     }
@@ -539,6 +544,10 @@ impl AdbDeckApp {
                     refresh_local,
                     refresh_mounts,
                 } => {
+                    let lower = msg.to_ascii_lowercase();
+                    let is_file_op = lower.contains("delete")
+                        || lower.contains("copy")
+                        || lower.contains("move");
                     self.status_toast = msg.clone();
                     self.root_state.status_msg = msg;
                     if refresh_remote {
@@ -549,6 +558,9 @@ impl AdbDeckApp {
                     }
                     if refresh_mounts {
                         self.refresh_mounts();
+                    }
+                    if is_file_op {
+                        self.on_file_op_completed();
                     }
                 }
                 AppEvent::EditorLoaded { path, result } => match result {
@@ -675,16 +687,33 @@ impl AdbDeckApp {
             // Auto-refresh panes once a batch finishes cleanly.
             self.refresh_remote();
             self.refresh_local();
+            self.on_file_op_completed();
             dirty = true;
         }
         self.was_active_transfer = active_now;
         dirty
     }
 
+    fn on_file_op_completed(&mut self) {
+        play_fx(SoundFx::TaskDone, self.config.audio_fx_enabled);
+        let action = std::mem::take(&mut self.post_action);
+        match action {
+            PostAction::None => {}
+            PostAction::CloseApp => {
+                self.pending_close_app = true;
+            }
+            PostAction::SleepOs | PostAction::ShutdownOs => {
+                self.status_toast = format!("Running post-action: {}", action.label());
+                execute_os_power_action(action);
+            }
+        }
+    }
+
     fn handle_local_action(&mut self, act: LocalAction) {
         match act {
             LocalAction::Navigate(p) => {
                 if p.is_dir() {
+                    play_fx(SoundFx::FolderOpen, self.config.audio_fx_enabled);
                     self.local_pane.path = p.clone();
                     self.local_pane.path_input = p.to_string_lossy().to_string();
                     self.local_pane.note_navigated(&p);
@@ -760,6 +789,7 @@ impl AdbDeckApp {
     fn handle_remote_action(&mut self, act: RemoteAction) {
         match act {
             RemoteAction::Navigate(path) => {
+                play_fx(SoundFx::FolderOpen, self.config.audio_fx_enabled);
                 self.remote_pane.path = path.clone();
                 self.remote_pane.path_input = path.clone();
                 self.remote_pane.note_navigated(&path);
@@ -925,6 +955,7 @@ impl AdbDeckApp {
     fn handle_remote_b_action(&mut self, act: RemoteAction) {
         match act {
             RemoteAction::Navigate(path) => {
+                play_fx(SoundFx::FolderOpen, self.config.audio_fx_enabled);
                 self.remote_pane_b.path = path.clone();
                 self.remote_pane_b.path_input = path.clone();
                 self.remote_pane_b.note_navigated(&path);
@@ -1743,6 +1774,12 @@ impl eframe::App for AdbDeckApp {
         }
 
         let dirty = self.poll_events();
+        if self.pending_close_app {
+            self.pending_close_app = false;
+            self.config.save();
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            return;
+        }
         self.handle_drag_drop(ctx);
 
         let snap = self.engine.snapshot();
@@ -2138,6 +2175,7 @@ impl eframe::App for AdbDeckApp {
                                 self.use_v2_sync(),
                                 dark,
                                 &mut self.config,
+                                &mut self.post_action,
                             );
                         }
                         BottomTab::Terminal => {

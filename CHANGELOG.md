@@ -2,6 +2,14 @@
 
 All notable releases for **AdbDeck** follow the [`YYMMDD-HHMM` UTC versioning format](https://github.com/askairt/cineratv) (`vYYMMDD-HHMM` git tags).
 
+## [261226-1929] - 2026-12-26
+
+### Added
+- **Linux Support & Packaging**: Enabled `x11` and `wayland` backends in `eframe`, cross-platform `adb`/`scrcpy` discovery, Linux `df -k` local disk space, Linux root/home/removable-media quick roots, plus Arch (`PKGBUILD`) and universal Linux (`install.sh` + `.desktop`) packaging.
+- **Auto-Scroll Active Transfer**: Added an **Auto-scroll active** toggle in the Transfers bar to keep the currently streaming file centered in the queue table.
+- **Cross-Platform Audio FX**: Added synthesized in-memory UI sound effects (Windows `PlaySoundW` + Linux `pw-play`/`paplay`/`aplay`) when opening folders and when copy/move/delete completes, with an **Audio FX** toggle.
+- **Post-Completion Actions**: Added a **When done** selector (`Do nothing`, `Close app`, `Sleep OS`, `Shutdown OS`) triggered automatically when copy, move, or delete finishes on both Windows and Linux.
+
 ## [261225-1326] - 2026-12-25
 
 ### Added

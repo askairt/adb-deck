@@ -121,6 +121,10 @@ pub struct AppConfig {
     pub bandwidth_limit_mibs: f64,
     #[serde(default)]
     pub dual_remote: bool,
+    #[serde(default = "default_true")]
+    pub auto_scroll_active_transfer: bool,
+    #[serde(default = "default_true")]
+    pub audio_fx_enabled: bool,
     pub snippets: Vec<Snippet>,
 }
 
@@ -171,6 +175,8 @@ impl Default for AppConfig {
             auto_verify_sha256: false,
             bandwidth_limit_mibs: 0.0,
             dual_remote: false,
+            auto_scroll_active_transfer: true,
+            audio_fx_enabled: true,
             snippets: vec![
                 Snippet { label: "ls -la".into(), command: "ls -la".into() },
                 Snippet { label: "df -h".into(), command: "df -h".into() },
@@ -190,6 +196,10 @@ fn default_ui_scale() -> f32 {
 
 fn default_split_ratio() -> f32 {
     0.5
+}
+
+fn default_true() -> bool {
+    true
 }
 
 impl AppConfig {
